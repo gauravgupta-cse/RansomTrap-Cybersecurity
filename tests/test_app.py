@@ -316,3 +316,19 @@ def test_csv_export_handles_empty_event_database(isolated_app):
     rows = response.get_data(as_text=True).splitlines()
     assert len(rows) == 1
     assert rows[0].startswith("ID,Created At,Event Type")
+
+
+def test_events_api_filters_by_severity(isolated_app):
+    ransomtrap.record_event("test_high", "high", "alpha.txt", "High event")
+    ransomtrap.record_event("test_low", "low", "beta.txt", "Low event")
+
+    response = isolated_app.get("/api/events?severity=high")
+
+    assert response.status_code == 200
+    events = response.get_json()["events"]
+    assert events
+    assert all(event["severity"].lower() == "high" for event in events)
+
+def test_events_api_rejects_invalid_severity(isolated_app):
+    response = isolated_app.get("/api/events?severity=unknown")
+    assert response.status_code == 400

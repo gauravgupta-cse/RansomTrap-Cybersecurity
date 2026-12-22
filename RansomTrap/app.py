@@ -354,10 +354,27 @@ def get_events():
             "error": "limit must be between 1 and 500"
         }), 400
 
-    return jsonify({
-        "success": True,
-        "events": get_recent_events(limit)
-    })
+    severity = request.args.get("severity", "").strip().lower()
+    filename = request.args.get("filename", "").strip()
+
+    if severity and severity not in {"low", "info", "medium", "high", "critical"}:
+        return jsonify({"success": False, "error": "Invalid severity"}), 400
+
+    events = get_recent_events(limit)
+
+    if severity:
+        events = [
+            event for event in events
+            if str(event.get("severity", "")).lower() == severity
+        ]
+
+    if filename:
+        events = [
+            event for event in events
+            if filename.casefold() in str(event.get("filename") or "").casefold()
+        ]
+
+    return jsonify({"success": True, "events": events})
 
 
 @app.route("/health")
