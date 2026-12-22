@@ -1,6 +1,7 @@
 import os
 import sqlite3
 import time
+import builtins
 
 import pytest
 
@@ -216,6 +217,28 @@ def test_unknown_endpoint_returns_json(isolated_app):
     response = isolated_app.get("/api/does-not-exist")
     assert response.status_code == 404
     assert response.get_json()["success"] is False
+
+
+def test_reset_error_does_not_expose_internal_details(
+    isolated_app,
+    monkeypatch
+):
+    original_open = builtins.open
+
+    def failing_open(*args, **kwargs):
+        if args and str(args[0]).startswith(ransomtrap.TRAPS_DIR):
+            raise OSError("private filesystem path")
+        return original_open(*args, **kwargs)
+
+    monkeypatch.setattr(builtins, "open", failing_open)
+
+    response = isolated_app.post("/api/reset")
+
+    assert response.status_code == 500
+    assert response.get_json() == {
+        "success": False,
+        "error": "Could not reset test decoys."
+    }
 
 
 def test_cross_origin_headers_are_not_enabled(isolated_app):

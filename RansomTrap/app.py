@@ -327,10 +327,10 @@ def get_data():
             "user_files": list(USER_FILES)
         })
     except Exception as error:
+        log_event("ERROR", f"Could not read dashboard state: {error}")
         return jsonify({
             "success": False,
-            "error": "Could not read dashboard state.",
-            "details": str(error)
+            "error": "Could not read dashboard state."
         }), 500
 
 
@@ -492,8 +492,7 @@ def reset():
         )
         return jsonify({
             "success": False,
-            "error": "Could not reset test decoys.",
-            "details": str(error)
+            "error": "Could not reset test decoys."
         }), 500
 
 
