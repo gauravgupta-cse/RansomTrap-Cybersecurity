@@ -452,3 +452,10 @@ def test_events_api_supports_offset(isolated_app):
     assert len(second) == 1
     assert first[0]["id"] != second[0]["id"]
 
+
+
+
+def test_events_api_rejects_negative_offset(isolated_app):
+    response = isolated_app.get("/api/events?offset=-1")
+    assert response.status_code == 400
+
