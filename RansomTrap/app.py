@@ -1282,6 +1282,24 @@ updateUI();
 @app.route("/api/events/export")
 def export_events():
     events = get_recent_events(500)
+    severity = request.args.get("severity", "").strip().lower()
+    filename = request.args.get("filename", "").strip()
+
+    allowed = {"low", "info", "medium", "high", "critical"}
+    if severity and severity not in allowed:
+        return jsonify({"error": "Invalid severity"}), 400
+
+    if severity:
+        events = [
+            event for event in events
+            if str(event.get("severity", "")).lower() == severity
+        ]
+
+    if filename:
+        events = [
+            event for event in events
+            if filename.casefold() in str(event.get("filename") or "").casefold()
+        ]
     output = io.StringIO()
     writer = csv.writer(output)
 
