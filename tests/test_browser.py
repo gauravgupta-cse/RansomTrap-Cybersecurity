@@ -216,3 +216,17 @@ def test_browser_refresh_button_restores_state(browser_page):
     button = page.locator("#analytics-refresh")
     assert button.is_enabled()
     assert button.inner_text() == "Refresh"
+
+def test_browser_analytics_api_failure_message(browser_page):
+    page, base_url = browser_page
+    page.route(
+        "**/api/events/summary**",
+        lambda route: route.abort()
+    )
+    page.goto(base_url)
+    page.wait_for_function(
+        "() => document.querySelector('#analytics-error').textContent.includes('Analytics temporarily unavailable')"
+    )
+    assert "Analytics temporarily unavailable" in (
+        page.locator("#analytics-error").inner_text()
+    )
