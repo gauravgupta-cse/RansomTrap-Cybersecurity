@@ -1306,7 +1306,8 @@ body {
             <ul class="analytics-list" id="analytics-daily"></ul>
         </div>
     </div>
-    <p class="analytics-error" id="analytics-error" role="status"></p>
+    <p id="analytics-loading" role="status" aria-live="polite" hidden>Loading analytics...</p>
+<p class="analytics-error" id="analytics-error" role="status"></p>
 </section>
 
 <script>
@@ -1549,9 +1550,8 @@ async function loadSecurityAnalytics() {
     analyticsRequestInProgress = true;
     const errorBox = document.getElementById("analytics-error");
 
-    try {
-
-    const errorBox = document.getElementById("analytics-error");
+    document.getElementById("analytics-loading").hidden = false;
+    errorBox.textContent = "";
 
     try {
         
@@ -1618,6 +1618,7 @@ async function loadSecurityAnalytics() {
         console.error("Analytics loading failed:", error);
         errorBox.textContent = "Analytics temporarily unavailable. Please retry.";
     } finally {
+        document.getElementById("analytics-loading").hidden = true;
         analyticsRequestInProgress = false;
     }
 }
