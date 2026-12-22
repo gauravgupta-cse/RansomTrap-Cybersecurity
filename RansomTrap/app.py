@@ -1001,6 +1001,58 @@ body {
 
 }
 
+
+.analytics-panel {
+    margin-top: 22px;
+    padding: 20px;
+    background: white;
+    border-radius: 10px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.05);
+}
+.analytics-panel h2 {
+    margin-bottom: 15px;
+    font-size: 19px;
+}
+.analytics-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 14px;
+}
+.analytics-card {
+    padding: 16px;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+}
+.analytics-card h3 {
+    font-size: 13px;
+    color: #64748b;
+    margin-bottom: 8px;
+}
+.analytics-card strong {
+    font-size: 25px;
+}
+.analytics-breakdowns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 20px;
+    margin-top: 22px;
+}
+.analytics-list {
+    list-style: none;
+}
+.analytics-list li {
+    display: flex;
+    justify-content: space-between;
+    padding: 9px 0;
+    border-bottom: 1px solid #e2e8f0;
+    font-size: 13px;
+}
+.analytics-error {
+    color: #dc2626;
+    margin-top: 12px;
+    font-size: 13px;
+}
+
 </style>
 
 </head>
@@ -1172,6 +1224,36 @@ body {
 
 </div>
 
+
+
+<section class="analytics-panel" id="security-analytics">
+    <h2>Security Analytics</h2>
+    <div class="analytics-grid">
+        <div class="analytics-card">
+            <h3>Total Security Events</h3>
+            <strong id="analytics-total">?</strong>
+        </div>
+        <div class="analytics-card">
+            <h3>Latest Event</h3>
+            <strong id="analytics-latest">?</strong>
+        </div>
+    </div>
+    <div class="analytics-breakdowns">
+        <div>
+            <h3>Severity Breakdown</h3>
+            <ul class="analytics-list" id="analytics-severity"></ul>
+        </div>
+        <div>
+            <h3>Event Type Breakdown</h3>
+            <ul class="analytics-list" id="analytics-types"></ul>
+        </div>
+        <div>
+            <h3>Daily Activity (7 days)</h3>
+            <ul class="analytics-list" id="analytics-daily"></ul>
+        </div>
+    </div>
+    <p class="analytics-error" id="analytics-error" role="status"></p>
+</section>
 
 <script>
 
@@ -1399,6 +1481,66 @@ setInterval(
 );
 
 updateUI();
+loadSecurityAnalytics();
+setInterval(loadSecurityAnalytics, 30000);
+
+
+async function loadSecurityAnalytics() {
+    const errorBox = document.getElementById("analytics-error");
+
+    try {
+        const response = await fetch("/api/events/summary");
+        if (!response.ok) {
+            throw new Error("Analytics request failed.");
+        }
+
+        const data = await response.json();
+
+        document.getElementById("analytics-total").textContent =
+            Number(data.total_events || 0).toLocaleString();
+
+        const latest = data.latest_event;
+        document.getElementById("analytics-latest").textContent =
+            latest ? String(latest.event_type || "Event") : "None";
+
+        function renderBreakdown(elementId, values) {
+            const list = document.getElementById(elementId);
+            list.replaceChildren();
+
+            for (const [name, count] of Object.entries(values || {})) {
+                const item = document.createElement("li");
+                const label = document.createElement("span");
+                const value = document.createElement("strong");
+
+                label.textContent = name;
+                value.textContent = String(count);
+                item.append(label, value);
+                list.appendChild(item);
+            }
+        }
+
+        renderBreakdown("analytics-severity", data.severity_breakdown);
+        renderBreakdown("analytics-types", data.event_type_breakdown);
+
+        const daily = document.getElementById("analytics-daily");
+        daily.replaceChildren();
+
+        for (const entry of data.daily_activity || []) {
+            const item = document.createElement("li");
+            const label = document.createElement("span");
+            const value = document.createElement("strong");
+
+            label.textContent = entry.date;
+            value.textContent = String(entry.count);
+            item.append(label, value);
+            daily.appendChild(item);
+        }
+
+        errorBox.textContent = "";
+    } catch (error) {
+        errorBox.textContent = "Analytics temporarily unavailable. Please retry.";
+    }
+}
 
 </script>
 
