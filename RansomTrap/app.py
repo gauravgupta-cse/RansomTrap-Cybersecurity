@@ -453,6 +453,14 @@ def event_summary():
                 "SELECT COUNT(*) FROM security_events"
             ).fetchone()[0]
 
+            severity_rows = conn.execute(
+                "SELECT severity, COUNT(*) FROM security_events "
+                "GROUP BY severity"
+            ).fetchall()
+            severity_counts = {
+                severity: count for severity, count in severity_rows
+            }
+
             latest = conn.execute(
                 "SELECT created_at, event_type, severity, filename "
                 "FROM security_events ORDER BY id DESC LIMIT 1"
@@ -467,6 +475,7 @@ def event_summary():
         return jsonify({
             "success": True,
             "total_events": total,
+            "severity_breakdown": severity_counts,
             "latest_event": (
                 {
                     "created_at": latest[0],
