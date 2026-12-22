@@ -332,3 +332,15 @@ def test_events_api_filters_by_severity(isolated_app):
 def test_events_api_rejects_invalid_severity(isolated_app):
     response = isolated_app.get("/api/events?severity=unknown")
     assert response.status_code == 400
+
+
+def test_events_api_searches_by_filename(isolated_app):
+    ransomtrap.record_event("file_change", "high", "report_alpha.pdf", "Changed")
+    ransomtrap.record_event("file_change", "low", "notes.txt", "Other")
+
+    response = isolated_app.get("/api/events?filename=alpha")
+
+    assert response.status_code == 200
+    events = response.get_json()["events"]
+    assert any(event["filename"] == "report_alpha.pdf" for event in events)
+    assert all("alpha" in event["filename"].lower() for event in events)
