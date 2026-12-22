@@ -404,3 +404,9 @@ def test_events_endpoint_returns_success(browser_page):
     page, base_url = browser_page
     response = page.request.get(f"{base_url}/api/events")
     assert response.status == 200
+
+
+def test_events_endpoint_returns_json(browser_page):
+    page, base_url = browser_page
+    response = page.request.get(f"{base_url}/api/events")
+    assert "application/json" in response.headers["content-type"]
