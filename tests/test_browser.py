@@ -175,3 +175,12 @@ def test_browser_analytics_end_date_only(browser_page):
     )
     assert response.status == 200
     assert response.json()["success"] is True
+
+def test_browser_analytics_loading_indicator_finishes(browser_page):
+    page, base_url = browser_page
+    page.goto(base_url)
+    loading = page.locator("#analytics-loading")
+    assert loading.count() == 1
+    page.wait_for_function(
+        "() => document.querySelector('#analytics-loading').hidden === true"
+    )
