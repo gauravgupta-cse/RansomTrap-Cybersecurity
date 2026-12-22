@@ -670,3 +670,16 @@ def test_event_summary_handles_database_error(isolated_app, tmp_path, monkeypatc
 
     assert response.status_code == 500
     assert response.get_json()["success"] is False
+
+
+def test_event_summary_severity_breakdown(isolated_app):
+    ransomtrap.record_event("change", "high", "a.txt", "Test")
+    ransomtrap.record_event("change", "low", "b.txt", "Test")
+    ransomtrap.record_event("change", "high", "c.txt", "Test")
+
+    response = isolated_app.get("/api/events/summary")
+    data = response.get_json()
+
+    assert response.status_code == 200
+    assert data["severity_breakdown"]["high"] == 2
+    assert data["severity_breakdown"]["low"] == 1
