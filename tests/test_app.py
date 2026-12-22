@@ -209,3 +209,8 @@ def test_unknown_endpoint_returns_json(isolated_app):
     response = isolated_app.get("/api/does-not-exist")
     assert response.status_code == 404
     assert response.get_json()["success"] is False
+
+
+def test_cross_origin_headers_are_not_enabled(isolated_app):
+    response = isolated_app.get("/api/data")
+    assert "Access-Control-Allow-Origin" not in response.headers

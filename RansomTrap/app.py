@@ -6,14 +6,12 @@ import hashlib
 from datetime import datetime
 
 from flask import Flask, jsonify, render_template_string, request
-from flask_cors import CORS
 
 from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler
 
 
 app = Flask(__name__)
-CORS(app)
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 TRAPS_DIR = os.path.join(BASE_DIR, "decoy_traps")
