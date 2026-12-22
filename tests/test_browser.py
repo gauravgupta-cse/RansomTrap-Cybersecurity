@@ -277,3 +277,11 @@ def test_browser_end_date_only_filter(browser_page):
     )
     assert response.status == 200
     assert response.json()["success"] is True
+
+
+def test_browser_loading_indicator_hides_after_load(browser_page):
+    page, base_url = browser_page
+    page.goto(base_url)
+    page.locator("#analytics-loading").wait_for(
+        state="hidden", timeout=10000
+    )
