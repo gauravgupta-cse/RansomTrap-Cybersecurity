@@ -356,3 +356,10 @@ def test_browser_analytics_api_failure_shows_error(browser_page):
         }""",
         timeout=10000
     )
+
+
+def test_summary_response_is_json(browser_page):
+    page, base_url = browser_page
+    response = page.request.get(f"{base_url}/api/events/summary")
+    assert response.status == 200
+    assert "application/json" in response.headers["content-type"]
