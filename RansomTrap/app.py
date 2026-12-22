@@ -81,28 +81,26 @@ def log_event(tag, msg):
 def init_database():
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
 
-    connection = sqlite3.connect(DB_PATH)
-    connection.execute(
-        """
-        CREATE TABLE IF NOT EXISTS security_events (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            created_at TEXT NOT NULL,
-            event_type TEXT NOT NULL,
-            severity TEXT NOT NULL,
-            file_path TEXT,
-            filename TEXT,
-            details TEXT
+    with sqlite3.connect(DB_PATH) as connection:
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS security_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at TEXT NOT NULL,
+                event_type TEXT NOT NULL,
+                severity TEXT NOT NULL,
+                file_path TEXT,
+                filename TEXT,
+                details TEXT
+            )
+            """
         )
-        """
-    )
-    connection.execute(
-        """
-        CREATE INDEX IF NOT EXISTS idx_security_events_created_at
-        ON security_events(created_at)
-        """
-    )
-    connection.commit()
-    connection.close()
+        connection.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_security_events_created_at
+            ON security_events(created_at)
+            """
+        )
 
 
 def record_event(event_type, severity, file_path=None, details=None):
@@ -110,49 +108,46 @@ def record_event(event_type, severity, file_path=None, details=None):
     filename = os.path.basename(file_path) if file_path else None
 
     try:
-        connection = sqlite3.connect(DB_PATH)
-        connection.execute(
-            """
-            INSERT INTO security_events (
-                created_at,
-                event_type,
-                severity,
-                file_path,
-                filename,
-                details
+        with sqlite3.connect(DB_PATH) as connection:
+            connection.execute(
+                """
+                INSERT INTO security_events (
+                    created_at,
+                    event_type,
+                    severity,
+                    file_path,
+                    filename,
+                    details
+                )
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    created_at,
+                    event_type,
+                    severity,
+                    file_path,
+                    filename,
+                    details
+                )
             )
-            VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            (
-                created_at,
-                event_type,
-                severity,
-                file_path,
-                filename,
-                details
-            )
-        )
-        connection.commit()
-        connection.close()
     except sqlite3.Error as error:
         log_event("ERROR", f"Could not store security event: {error}")
 
 
 def get_recent_events(limit=100):
     try:
-        connection = sqlite3.connect(DB_PATH)
-        connection.row_factory = sqlite3.Row
-        rows = connection.execute(
-            """
-            SELECT id, created_at, event_type, severity, file_path,
-                   filename, details
-            FROM security_events
-            ORDER BY id DESC
-            LIMIT ?
-            """,
-            (max(1, min(limit, 500)),)
-        ).fetchall()
-        connection.close()
+        with sqlite3.connect(DB_PATH) as connection:
+            connection.row_factory = sqlite3.Row
+            rows = connection.execute(
+                """
+                SELECT id, created_at, event_type, severity, file_path,
+                       filename, details
+                FROM security_events
+                ORDER BY id DESC
+                LIMIT ?
+                """,
+                (max(1, min(limit, 500)),)
+            ).fetchall()
         return [dict(row) for row in rows]
     except sqlite3.Error:
         return []
@@ -365,13 +360,12 @@ def get_events():
 
 @app.route("/health")
 def health():
-    init_database()
     database_status = "healthy"
 
     try:
-        connection = sqlite3.connect(DB_PATH)
-        connection.execute("SELECT 1").fetchone()
-        connection.close()
+        init_database()
+        with sqlite3.connect(DB_PATH) as connection:
+            connection.execute("SELECT 1").fetchone()
     except sqlite3.Error:
         database_status = "unhealthy"
         return jsonify({
