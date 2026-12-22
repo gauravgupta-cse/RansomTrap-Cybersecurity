@@ -202,3 +202,17 @@ def test_browser_dashboard_rejects_reversed_dates(browser_page):
     assert page.locator("#analytics-error").inner_text() == (
         "Start date cannot be after end date."
     )
+
+def test_browser_refresh_button_restores_state(browser_page):
+    page, base_url = browser_page
+    page.goto(base_url)
+    page.wait_for_function(
+        "() => document.querySelector('#analytics-loading').hidden === true"
+    )
+    with page.expect_response(
+        lambda response: "/api/events/summary" in response.url
+    ):
+        page.locator("#analytics-refresh").click()
+    button = page.locator("#analytics-refresh")
+    assert button.is_enabled()
+    assert button.inner_text() == "Refresh"
