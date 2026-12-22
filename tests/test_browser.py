@@ -398,3 +398,9 @@ def test_summary_latest_event_has_valid_type(browser_page):
     response = page.request.get(f"{base_url}/api/events/summary")
     latest = response.json()["latest_event"]
     assert latest is None or isinstance(latest, dict)
+
+
+def test_events_endpoint_returns_success(browser_page):
+    page, base_url = browser_page
+    response = page.request.get(f"{base_url}/api/events")
+    assert response.status == 200
