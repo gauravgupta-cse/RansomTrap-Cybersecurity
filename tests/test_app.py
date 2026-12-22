@@ -377,3 +377,12 @@ def test_events_api_empty_filename_filter_returns_events(isolated_app):
     assert response.status_code == 200
     assert len(response.get_json()["events"]) >= 1
 
+
+
+
+def test_events_api_severity_filter_is_case_insensitive(isolated_app):
+    ransomtrap.record_event("file_change", "HIGH", "report.pdf", "Changed")
+    response = isolated_app.get("/api/events?severity=high")
+    assert response.status_code == 200
+    assert all(e["severity"].lower() == "high" for e in response.get_json()["events"])
+
