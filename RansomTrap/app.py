@@ -351,6 +351,12 @@ def get_events():
             "error": "limit must be an integer"
         }), 400
 
+    if limit < 1 or limit > 500:
+        return jsonify({
+            "success": False,
+            "error": "limit must be between 1 and 500"
+        }), 400
+
     return jsonify({
         "success": True,
         "events": get_recent_events(limit)

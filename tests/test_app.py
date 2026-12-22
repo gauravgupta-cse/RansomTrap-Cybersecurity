@@ -205,6 +205,13 @@ def test_events_api_rejects_invalid_limit(isolated_app):
     assert response.get_json()["success"] is False
 
 
+@pytest.mark.parametrize("limit", ["0", "-1", "501"])
+def test_events_api_rejects_out_of_range_limit(isolated_app, limit):
+    response = isolated_app.get(f"/api/events?limit={limit}")
+    assert response.status_code == 400
+    assert "between 1 and 500" in response.get_json()["error"]
+
+
 def test_unknown_endpoint_returns_json(isolated_app):
     response = isolated_app.get("/api/does-not-exist")
     assert response.status_code == 404
