@@ -586,3 +586,14 @@ def test_statistics_excludes_events_before_date_range(isolated_app):
     assert response.status_code == 200
     assert response.get_json()["total_events"] == 0
 
+
+
+
+def test_statistics_excludes_events_after_date_range(isolated_app):
+    ransomtrap.record_event("change", "high", "recent.txt", "Test")
+    response = isolated_app.get(
+        "/api/events/stats?end_date=2000-01-01"
+    )
+    assert response.status_code == 200
+    assert response.get_json()["total_events"] == 0
+
