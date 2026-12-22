@@ -642,3 +642,15 @@ def test_event_summary_response_schema(isolated_app):
     assert isinstance(data["total_events"], int)
     assert "latest_event" in data
     assert isinstance(data["daily_activity"], list)
+
+def test_event_summary_daily_activity_item_schema(isolated_app):
+    ransomtrap.record_event("change", "high", "schema.txt", "Test")
+    response = isolated_app.get("/api/events/summary")
+    data = response.get_json()
+
+    assert response.status_code == 200
+    assert len(data["daily_activity"]) >= 1
+    item = data["daily_activity"][0]
+    assert set(item.keys()) == {"date", "count"}
+    assert isinstance(item["date"], str)
+    assert isinstance(item["count"], int)
