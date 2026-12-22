@@ -532,3 +532,13 @@ def test_event_statistics_rejects_reversed_date_range(isolated_app):
     )
     assert response.status_code == 400
 
+
+
+
+def test_event_statistics_accepts_date_range(isolated_app):
+    response = isolated_app.get(
+        "/api/events/stats?start_date=2020-01-01&end_date=2030-01-01"
+    )
+    assert response.status_code == 200
+    assert response.get_json()["total_events"] == 0
+
