@@ -195,3 +195,22 @@ Example response:
 }
 The `latest_event` field is `null` when no events exist.
 The `daily_activity` field contains daily counts for the recent seven-day window.
+
+
+### Analytics Response Fields
+
+The `GET /api/events/summary` endpoint provides:
+
+| Field | Description |
+|---|---|
+| `total_events` | Total recorded security events |
+| `severity_breakdown` | Event counts grouped by severity |
+| `event_type_breakdown` | Event counts grouped by event type |
+| `latest_event` | Most recently recorded security event, or null |
+| `daily_activity` | Daily event counts for the recent seven-day window |
+
+The severity breakdown includes `low`, `info`, `medium`,
+`high`, and `critical`, including levels with zero events.
+
+The event-type breakdown contains the event types present
+in the database.
