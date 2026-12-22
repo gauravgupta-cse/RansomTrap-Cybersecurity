@@ -624,3 +624,12 @@ def test_event_summary_returns_empty_latest_event(isolated_app):
     assert response.status_code == 200
     assert response.get_json()["latest_event"] is None
 
+
+
+
+def test_event_summary_returns_daily_activity_list(isolated_app):
+    ransomtrap.record_event("change", "high", "a.txt", "Test")
+    response = isolated_app.get("/api/events/summary")
+    assert response.status_code == 200
+    assert isinstance(response.get_json()["daily_activity"], list)
+
