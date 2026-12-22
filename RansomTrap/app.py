@@ -1539,7 +1539,18 @@ loadSecurityAnalytics();
 setInterval(loadSecurityAnalytics, 30000);
 
 
+let analyticsRequestInProgress = false;
+
 async function loadSecurityAnalytics() {
+    if (analyticsRequestInProgress) {
+        return;
+    }
+
+    analyticsRequestInProgress = true;
+    const errorBox = document.getElementById("analytics-error");
+
+    try {
+
     const errorBox = document.getElementById("analytics-error");
 
     try {
@@ -1604,7 +1615,10 @@ async function loadSecurityAnalytics() {
         document.getElementById("analytics-updated").textContent =
             "Updated: " + new Date().toLocaleTimeString();
     } catch (error) {
+        console.error("Analytics loading failed:", error);
         errorBox.textContent = "Analytics temporarily unavailable. Please retry.";
+    } finally {
+        analyticsRequestInProgress = false;
     }
 }
 
