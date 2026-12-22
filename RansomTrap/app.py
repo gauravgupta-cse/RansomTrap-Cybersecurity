@@ -465,8 +465,12 @@ def event_summary():
                 event_type: count for event_type, count in event_type_rows
             }
             severity_counts = {
-                severity: count for severity, count in severity_rows
+                severity: 0
+                for severity in ("low", "info", "medium", "high", "critical")
             }
+            severity_counts.update({
+                severity: count for severity, count in severity_rows
+            })
 
             latest = conn.execute(
                 "SELECT created_at, event_type, severity, filename "
