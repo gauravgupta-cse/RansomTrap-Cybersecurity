@@ -1530,6 +1530,8 @@ async function resetSystem() {
 }
 
 
+let analyticsRequestInProgress = false;
+
 setInterval(
     updateUI,
     1000
@@ -1539,8 +1541,6 @@ updateUI();
 loadSecurityAnalytics();
 setInterval(loadSecurityAnalytics, 30000);
 
-
-let analyticsRequestInProgress = false;
 
 async function loadSecurityAnalytics() {
     if (analyticsRequestInProgress) {

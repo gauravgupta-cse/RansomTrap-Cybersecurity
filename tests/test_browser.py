@@ -1,0 +1,94 @@
+﻿import threading
+
+import pytest
+from werkzeug.serving import make_server
+
+import RansomTrap.app as ransomtrap
+
+
+@pytest.fixture
+def browser_page(tmp_path, monkeypatch):
+    playwright_api = pytest.importorskip("playwright.sync_api")
+
+    traps_dir = tmp_path / "decoy_traps"
+    protected_dir = tmp_path / "real_user_files"
+    traps_dir.mkdir()
+    protected_dir.mkdir()
+
+    monkeypatch.setattr(ransomtrap, "TRAPS_DIR", str(traps_dir))
+    monkeypatch.setattr(ransomtrap, "PROTECTED_DIR", str(protected_dir))
+    monkeypatch.setattr(
+        ransomtrap, "DB_PATH", str(tmp_path / "browser-test.db")
+    )
+
+    for filename, baseline in ransomtrap.DECOY_BASELINES.items():
+        (traps_dir / filename).write_text(baseline, encoding="utf-8")
+
+    for filename in ransomtrap.USER_FILES:
+        (protected_dir / filename).write_text(
+            "TEST PROTECTED FILE", encoding="utf-8"
+        )
+
+    ransomtrap.LOGS.clear()
+    ransomtrap.LAST_EVENT_TIME.clear()
+    ransomtrap.RESETTING_PATHS.clear()
+    ransomtrap.SYSTEM_STATUS.update({
+        "state": "Protected",
+        "threats_killed": 0,
+        "last_killed_pid": "-",
+        "latency": "-"
+    })
+    ransomtrap.init_database()
+    ransomtrap.refresh_integrity_baselines()
+
+    server = make_server("127.0.0.1", 0, ransomtrap.app)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    try:
+        with playwright_api.sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            page = browser.new_page()
+            yield page, f"http://127.0.0.1:{server.server_port}"
+            browser.close()
+    finally:
+        server.shutdown()
+        thread.join(timeout=5)
+
+
+def test_browser_dashboard_loads(browser_page):
+    page, base_url = browser_page
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+
+    response = page.goto(base_url)
+    assert response.status == 200
+    assert "RansomTrap" in page.locator("body").inner_text()
+    assert page.locator("#analytics-total").count() == 1
+    assert page.locator("#analytics-refresh").count() == 1
+    assert errors == []
+
+
+def test_browser_analytics_api_returns_valid_data(browser_page):
+    page, base_url = browser_page
+    response = page.request.get(
+        f"{base_url}/api/events/summary"
+    )
+
+    assert response.status == 200
+    data = response.json()
+    assert data["success"] is True
+    assert "total_events" in data
+    assert "severity_breakdown" in data
+    assert "event_type_breakdown" in data
+    assert "daily_activity" in data
+
+
+def test_browser_date_filter_controls_are_available(browser_page):
+    page, base_url = browser_page
+    page.goto(base_url)
+
+    assert page.locator("#analytics-start-date").count() == 1
+    assert page.locator("#analytics-end-date").count() == 1
+    assert page.locator("#analytics-apply-filter").count() == 1
+    assert page.locator("#analytics-clear-filter").count() == 1
