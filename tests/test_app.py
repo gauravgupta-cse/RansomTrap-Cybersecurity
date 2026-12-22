@@ -633,3 +633,12 @@ def test_event_summary_returns_daily_activity_list(isolated_app):
     assert response.status_code == 200
     assert isinstance(response.get_json()["daily_activity"], list)
 
+def test_event_summary_response_schema(isolated_app):
+    response = isolated_app.get("/api/events/summary")
+    data = response.get_json()
+
+    assert response.status_code == 200
+    assert data["success"] is True
+    assert isinstance(data["total_events"], int)
+    assert "latest_event" in data
+    assert isinstance(data["daily_activity"], list)
