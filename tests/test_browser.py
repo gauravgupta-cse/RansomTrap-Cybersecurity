@@ -363,3 +363,11 @@ def test_summary_response_is_json(browser_page):
     response = page.request.get(f"{base_url}/api/events/summary")
     assert response.status == 200
     assert "application/json" in response.headers["content-type"]
+
+
+def test_summary_total_events_is_nonnegative_integer(browser_page):
+    page, base_url = browser_page
+    response = page.request.get(f"{base_url}/api/events/summary")
+    data = response.json()
+    assert isinstance(data["total_events"], int)
+    assert data["total_events"] >= 0
