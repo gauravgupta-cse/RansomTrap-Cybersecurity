@@ -136,24 +136,23 @@ def record_event(event_type, severity, file_path=None, details=None):
         log_event("ERROR", f"Could not store security event: {error}")
 
 
-def get_recent_events(limit=100):
+def get_recent_events(limit=100, offset=0):
+    limit = max(1, min(int(limit), 500))
+    offset = max(0, int(offset))
     try:
-        with sqlite3.connect(DB_PATH) as connection:
-            connection.row_factory = sqlite3.Row
-            rows = connection.execute(
+        with sqlite3.connect(DB_PATH) as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
                 """
-                SELECT id, created_at, event_type, severity, file_path,
-                       filename, details
-                FROM security_events
+                SELECT * FROM security_events
                 ORDER BY id DESC
-                LIMIT ?
+                LIMIT ? OFFSET ?
                 """,
-                (max(1, min(limit, 500)),)
+                (limit, offset)
             ).fetchall()
-        return [dict(row) for row in rows]
+            return [dict(row) for row in rows]
     except sqlite3.Error:
         return []
-
 
 def init_files():
     for filename in DECOYS:
@@ -360,7 +359,15 @@ def get_events():
     if severity and severity not in {"low", "info", "medium", "high", "critical"}:
         return jsonify({"success": False, "error": "Invalid severity"}), 400
 
-    events = get_recent_events(limit)
+    try:
+        offset = int(request.args.get("offset", 0))
+    except (TypeError, ValueError):
+        return jsonify({"success": False, "error": "Invalid offset"}), 400
+
+    if offset < 0 or offset > 100000:
+        return jsonify({"success": False, "error": "Invalid offset"}), 400
+
+    events = get_recent_events(limit, offset)
 
     if severity:
         events = [
