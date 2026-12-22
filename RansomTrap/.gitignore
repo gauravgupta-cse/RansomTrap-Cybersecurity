@@ -16,6 +16,7 @@ env/
 *.db
 *.sqlite
 *.sqlite3
+ransomtrap.db
 
 # Environment/secrets
 .env

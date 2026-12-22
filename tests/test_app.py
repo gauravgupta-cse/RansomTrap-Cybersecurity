@@ -1,0 +1,211 @@
+import os
+import sqlite3
+import time
+
+import pytest
+
+import RansomTrap.app as ransomtrap
+
+
+@pytest.fixture
+def isolated_app(tmp_path, monkeypatch):
+    traps_dir = tmp_path / "decoy_traps"
+    protected_dir = tmp_path / "real_user_files"
+    traps_dir.mkdir()
+    protected_dir.mkdir()
+
+    monkeypatch.setattr(ransomtrap, "TRAPS_DIR", str(traps_dir))
+    monkeypatch.setattr(ransomtrap, "PROTECTED_DIR", str(protected_dir))
+    monkeypatch.setattr(
+        ransomtrap,
+        "DB_PATH",
+        str(tmp_path / "ransomtrap-test.db")
+    )
+
+    for filename, baseline in ransomtrap.DECOY_BASELINES.items():
+        (traps_dir / filename).write_text(baseline, encoding="utf-8")
+
+    for filename in ransomtrap.USER_FILES:
+        (protected_dir / filename).write_text(
+            "TEST PROTECTED FILE",
+            encoding="utf-8"
+        )
+
+    ransomtrap.LOGS.clear()
+    ransomtrap.LAST_EVENT_TIME.clear()
+    ransomtrap.RESETTING_PATHS.clear()
+    ransomtrap.SYSTEM_STATUS.update({
+        "state": "Protected",
+        "threats_killed": 0,
+        "last_killed_pid": "-",
+        "latency": "-"
+    })
+    ransomtrap.init_database()
+    ransomtrap.refresh_integrity_baselines()
+
+    return ransomtrap.app.test_client()
+
+
+def test_home_and_health_endpoints(isolated_app):
+    home_response = isolated_app.get("/")
+    assert home_response.status_code == 200
+    assert b"RansomTrap" in home_response.data
+
+    health_response = isolated_app.get("/health")
+    assert health_response.status_code == 200
+    assert health_response.get_json()["database"] == "healthy"
+
+
+def test_sha256_hash_and_integrity_detection(tmp_path, monkeypatch):
+    monitored_file = tmp_path / "protected.txt"
+    monitored_file.write_text("baseline", encoding="utf-8")
+    baseline = ransomtrap.hash_file(str(monitored_file))
+
+    assert len(baseline) == 64
+
+    monitored_file.write_text("changed", encoding="utf-8")
+    assert ransomtrap.hash_file(str(monitored_file)) != baseline
+
+
+def test_reset_restores_decoys_and_all_dashboard_state(
+    isolated_app,
+    tmp_path,
+    monkeypatch
+):
+    traps_dir = ransomtrap.TRAPS_DIR
+    protected_dir = ransomtrap.PROTECTED_DIR
+    decoy_path = os.path.join(traps_dir, ransomtrap.DECOYS[0])
+
+    with open(decoy_path, "a", encoding="utf-8") as fp:
+        fp.write("\n[ENCRYPTED_TEST_PAYLOAD]")
+
+    protected_path = os.path.join(
+        protected_dir,
+        ransomtrap.USER_FILES[0]
+    )
+    protected_original = open(
+        protected_path,
+        "r",
+        encoding="utf-8"
+    ).read()
+
+    ransomtrap.SYSTEM_STATUS.update({
+        "state": "Threat Terminated",
+        "threats_killed": 9,
+        "last_killed_pid": "SIMULATED",
+        "latency": "4.2 ms"
+    })
+    ransomtrap.log_event("ALERT", "Test")
+
+    response = isolated_app.post("/api/reset")
+    assert response.status_code == 200
+    assert response.get_json()["success"] is True
+
+    with open(decoy_path, "r", encoding="utf-8") as fp:
+        restored = fp.read()
+
+    assert restored == ransomtrap.DECOY_BASELINES[ransomtrap.DECOYS[0]]
+    assert ransomtrap.SYSTEM_STATUS == {
+        "state": "Protected",
+        "threats_killed": 0,
+        "last_killed_pid": "-",
+        "latency": "-"
+    }
+
+    with open(protected_path, "r", encoding="utf-8") as fp:
+        assert fp.read() == protected_original
+
+
+def test_watchdog_duplicate_detection_is_suppressed(isolated_app, tmp_path):
+    traps_dir = ransomtrap.TRAPS_DIR
+    decoy_path = os.path.join(traps_dir, ransomtrap.DECOYS[0])
+
+    with open(decoy_path, "a", encoding="utf-8") as fp:
+        fp.write("\nchange")
+
+    ransomtrap.LAST_EVENT_TIME.clear()
+    event = ransomtrap.FileSystemEventHandler()
+    watcher = ransomtrap.TrapWatcher()
+
+    class Event:
+        is_directory = False
+        src_path = decoy_path
+        dest_path = None
+
+    watcher.on_modified(Event())
+    watcher.on_modified(Event())
+
+    assert ransomtrap.SYSTEM_STATUS["threats_killed"] == 1
+
+
+def test_protected_file_integrity_change_is_recorded(isolated_app):
+    protected_path = os.path.join(
+        ransomtrap.PROTECTED_DIR,
+        ransomtrap.USER_FILES[0]
+    )
+
+    with open(protected_path, "a", encoding="utf-8") as fp:
+        fp.write("\nchanged")
+
+    ransomtrap.LAST_EVENT_TIME.clear()
+    watcher = ransomtrap.TrapWatcher()
+
+    class Event:
+        is_directory = False
+        src_path = protected_path
+        dest_path = None
+
+    watcher.on_modified(Event())
+
+    assert ransomtrap.SYSTEM_STATUS["state"] == "Threat Terminated"
+    assert ransomtrap.SYSTEM_STATUS["threats_killed"] == 1
+
+    connection = sqlite3.connect(ransomtrap.DB_PATH)
+    rows = connection.execute(
+        "SELECT event_type, severity FROM security_events"
+    ).fetchall()
+    connection.close()
+
+    assert ("integrity_change", "warning") in rows
+
+
+def test_safe_attack_only_modifies_decoy(isolated_app):
+    protected_before = {
+        filename: ransomtrap.hash_file(
+            os.path.join(ransomtrap.PROTECTED_DIR, filename)
+        )
+        for filename in ransomtrap.USER_FILES
+    }
+
+    response = isolated_app.post("/api/attack")
+    assert response.status_code == 200
+    assert response.get_json()["success"] is True
+
+    time.sleep(0.8)
+
+    decoy_path = os.path.join(
+        ransomtrap.TRAPS_DIR,
+        ransomtrap.DECOYS[0]
+    )
+    with open(decoy_path, "r", encoding="utf-8") as fp:
+        assert "[ENCRYPTED_TEST_PAYLOAD]" in fp.read()
+
+    protected_after = {
+        filename: ransomtrap.hash_file(
+            os.path.join(ransomtrap.PROTECTED_DIR, filename)
+        )
+        for filename in ransomtrap.USER_FILES
+    }
+    assert protected_after == protected_before
+
+
+def test_events_api_rejects_invalid_limit(isolated_app):
+    response = isolated_app.get("/api/events?limit=not-a-number")
+    assert response.status_code == 400
+    assert response.get_json()["success"] is False
+
+
+def test_unknown_endpoint_returns_json(isolated_app):
+    response = isolated_app.get("/api/does-not-exist")
+    assert response.status_code == 404
+    assert response.get_json()["success"] is False
