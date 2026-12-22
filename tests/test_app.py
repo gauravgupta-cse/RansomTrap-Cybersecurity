@@ -516,3 +516,10 @@ def test_event_statistics_groups_events_by_type(isolated_app):
     assert data["by_event_type"]["change"] == 2
     assert data["by_event_type"]["delete"] == 1
 
+
+
+
+def test_event_statistics_rejects_invalid_date(isolated_app):
+    response = isolated_app.get("/api/events/stats?start_date=invalid")
+    assert response.status_code == 400
+
