@@ -696,3 +696,16 @@ def test_event_summary_event_type_breakdown(isolated_app):
     assert response.status_code == 200
     assert data["event_type_breakdown"]["modified"] == 2
     assert data["event_type_breakdown"]["deleted"] == 1
+
+
+def test_event_summary_includes_zero_count_severities(isolated_app):
+    ransomtrap.record_event("modified", "high", "a.txt", "Test")
+
+    response = isolated_app.get("/api/events/summary")
+    breakdown = response.get_json()["severity_breakdown"]
+
+    assert breakdown["high"] == 1
+    assert breakdown["low"] == 0
+    assert breakdown["info"] == 0
+    assert breakdown["medium"] == 0
+    assert breakdown["critical"] == 0
