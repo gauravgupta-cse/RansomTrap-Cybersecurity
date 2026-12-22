@@ -447,55 +447,92 @@ def event_statistics():
 
 @app.route("/api/events/summary")
 def event_summary():
+    start_date = request.args.get("start_date", "").strip()
+    end_date = request.args.get("end_date", "").strip()
+
+    for value in (start_date, end_date):
+        if value:
+            try:
+                datetime.strptime(value, "%Y-%m-%d")
+            except ValueError:
+                return jsonify({
+                    "success": False,
+                    "error": "Dates must use YYYY-MM-DD format"
+                }), 400
+
+    if start_date and end_date and start_date > end_date:
+        return jsonify({
+            "success": False,
+            "error": "start_date cannot be after end_date"
+        }), 400
+
+    conditions = []
+    params = []
+
+    if start_date:
+        conditions.append("date(created_at) >= date(?)")
+        params.append(start_date)
+    if end_date:
+        conditions.append("date(created_at) <= date(?)")
+        params.append(end_date)
+
+    where_clause = (
+        " WHERE " + " AND ".join(conditions) if conditions else ""
+    )
+
     try:
         with sqlite3.connect(DB_PATH) as conn:
             total = conn.execute(
-                "SELECT COUNT(*) FROM security_events"
+                "SELECT COUNT(*) FROM security_events" + where_clause,
+                params
             ).fetchone()[0]
 
             severity_rows = conn.execute(
-                "SELECT severity, COUNT(*) FROM security_events "
-                "GROUP BY severity"
+                "SELECT severity, COUNT(*) FROM security_events"
+                + where_clause + " GROUP BY severity",
+                params
             ).fetchall()
+
             event_type_rows = conn.execute(
-                "SELECT event_type, COUNT(*) FROM security_events "
-                "GROUP BY event_type"
+                "SELECT event_type, COUNT(*) FROM security_events"
+                + where_clause + " GROUP BY event_type",
+                params
             ).fetchall()
-            event_type_breakdown = {
-                event_type: count for event_type, count in event_type_rows
-            }
-            severity_counts = {
-                severity: 0
-                for severity in ("low", "info", "medium", "high", "critical")
-            }
-            severity_counts.update({
-                severity: count for severity, count in severity_rows
-            })
 
             latest = conn.execute(
                 "SELECT created_at, event_type, severity, filename "
-                "FROM security_events ORDER BY id DESC LIMIT 1"
+                "FROM security_events" + where_clause
+                + " ORDER BY id DESC LIMIT 1",
+                params
             ).fetchone()
 
             daily = conn.execute(
-                "SELECT date(created_at), COUNT(*) FROM security_events "
-                "WHERE date(created_at) >= date('now', '-6 days') "
-                "GROUP BY date(created_at) ORDER BY date(created_at)"
+                "SELECT date(created_at), COUNT(*) FROM security_events"
+                + where_clause
+                + " GROUP BY date(created_at) ORDER BY date(created_at)",
+                params
             ).fetchall()
+
+        severity_counts = {
+            level: 0 for level in ("low", "info", "medium", "high", "critical")
+        }
+        severity_counts.update({
+            severity: count for severity, count in severity_rows
+        })
 
         return jsonify({
             "success": True,
             "total_events": total,
             "severity_breakdown": severity_counts,
-            "event_type_breakdown": event_type_breakdown,
-            "latest_event": (
-                {
-                    "created_at": latest[0],
-                    "event_type": latest[1],
-                    "severity": latest[2],
-                    "filename": latest[3]
-                } if latest else None
-            ),
+            "event_type_breakdown": {
+                event_type: count for event_type, count in event_type_rows
+            },
+            "latest_event": ({
+                "created_at": latest[0],
+                "event_type": latest[1],
+                "severity": latest[2],
+                "filename": latest[3]
+            } if latest else None),
             "daily_activity": [
                 {"date": row[0], "count": row[1]} for row in daily
             ]
