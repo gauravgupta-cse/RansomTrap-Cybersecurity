@@ -268,3 +268,20 @@ def test_health_reports_database_failure(isolated_app, monkeypatch):
     assert response.status_code == 503
     assert response.get_json()["status"] == "unhealthy"
     assert response.get_json()["database"] == "unhealthy"
+
+def test_security_events_csv_export(isolated_app):
+    ransomtrap.record_event(
+        "INTEGRITY_CHANGE",
+        "HIGH",
+        "sample.txt",
+        "Test security event"
+    )
+
+    response = isolated_app.get("/api/events/export")
+
+    assert response.status_code == 200
+    assert response.mimetype == "text/csv"
+    assert "attachment" in response.headers["Content-Disposition"]
+    assert b"INTEGRITY_CHANGE" in response.data
+    assert b"sample.txt" in response.data
+    assert b"Test security event" in response.data
