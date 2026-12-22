@@ -654,3 +654,10 @@ def test_event_summary_daily_activity_item_schema(isolated_app):
     assert set(item.keys()) == {"date", "count"}
     assert isinstance(item["date"], str)
     assert isinstance(item["count"], int)
+
+def test_event_summary_empty_daily_activity(isolated_app):
+    response = isolated_app.get("/api/events/summary")
+    data = response.get_json()
+
+    assert response.status_code == 200
+    assert data["daily_activity"] == []
