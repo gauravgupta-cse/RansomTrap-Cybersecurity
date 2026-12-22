@@ -137,3 +137,10 @@ def test_browser_refresh_triggers_analytics_request(browser_page):
         lambda request: "/api/events/summary" in request.url
     ):
         page.locator("#analytics-refresh").click()
+
+def test_browser_severity_breakdown(browser_page):
+    page, base_url = browser_page
+    response = page.request.get(f"{base_url}/api/events/summary")
+    assert response.status == 200
+    breakdown = response.json()["severity_breakdown"]
+    assert set(breakdown) == {"low", "info", "medium", "high", "critical"}
