@@ -116,6 +116,17 @@ def test_reset_restores_decoys_and_all_dashboard_state(
     with open(protected_path, "r", encoding="utf-8") as fp:
         assert fp.read() == protected_original
 
+    connection = sqlite3.connect(ransomtrap.DB_PATH)
+    reset_event = connection.execute(
+        """
+        SELECT event_type, severity
+        FROM security_events
+        WHERE event_type = 'reset'
+        """
+    ).fetchone()
+    connection.close()
+    assert reset_event == ("reset", "info")
+
 
 def test_watchdog_duplicate_detection_is_suppressed(isolated_app, tmp_path):
     traps_dir = ransomtrap.TRAPS_DIR
@@ -244,3 +255,16 @@ def test_reset_error_does_not_expose_internal_details(
 def test_cross_origin_headers_are_not_enabled(isolated_app):
     response = isolated_app.get("/api/data")
     assert "Access-Control-Allow-Origin" not in response.headers
+
+
+def test_health_reports_database_failure(isolated_app, monkeypatch):
+    def failing_database_check():
+        raise sqlite3.OperationalError("database unavailable")
+
+    monkeypatch.setattr(ransomtrap, "init_database", failing_database_check)
+
+    response = isolated_app.get("/health")
+
+    assert response.status_code == 503
+    assert response.get_json()["status"] == "unhealthy"
+    assert response.get_json()["database"] == "unhealthy"
