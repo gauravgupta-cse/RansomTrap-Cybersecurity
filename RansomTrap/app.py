@@ -1,12 +1,13 @@
 import os
 import time
 import threading
+import sqlite3
+import hashlib
 from datetime import datetime
 
-from flask import Flask, jsonify, render_template_string
+from flask import Flask, jsonify, render_template_string, request
 from flask_cors import CORS
 
-import psutil
 from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler
 
@@ -33,22 +34,130 @@ USER_FILES = [
     "Personal_Notes.txt"
 ]
 
+DECOY_BASELINES = {
+    "!0_passwords.txt": "RANSOMTRAP CANARY HONEYPOT",
+    "!0_budget_2026.xlsx": "RANSOMTRAP CANARY HONEYPOT",
+    "!0_crypto_keys.pem": "RANSOMTRAP CANARY HONEYPOT"
+}
+
 SYSTEM_STATUS = {
     "state": "Protected",
     "threats_killed": 0,
     "last_killed_pid": "-",
-    "latency": "12.4 ms"
+    "latency": "-"
 }
 
 LOGS = []
+STATE_LOCK = threading.RLock()
+RESETTING_PATHS = set()
+LAST_EVENT_TIME = {}
+PROTECTED_HASHES = {}
+DECOY_HASHES = {}
+OBSERVER = None
+DB_PATH = os.path.join(BASE_DIR, "ransomtrap.db")
+
+
+def hash_file(path):
+    digest = hashlib.sha256()
+
+    try:
+        with open(path, "rb") as fp:
+            for chunk in iter(lambda: fp.read(8192), b""):
+                digest.update(chunk)
+    except OSError:
+        return None
+
+    return digest.hexdigest()
 
 
 def log_event(tag, msg):
     t = datetime.now().strftime("%H:%M:%S")
-    LOGS.insert(0, f"[{t}] [{tag}] {msg}")
 
-    if len(LOGS) > 30:
-        LOGS.pop()
+    with STATE_LOCK:
+        LOGS.insert(0, f"[{t}] [{tag}] {msg}")
+
+        if len(LOGS) > 30:
+            LOGS.pop()
+
+
+def init_database():
+    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+
+    connection = sqlite3.connect(DB_PATH)
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS security_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            created_at TEXT NOT NULL,
+            event_type TEXT NOT NULL,
+            severity TEXT NOT NULL,
+            file_path TEXT,
+            filename TEXT,
+            details TEXT
+        )
+        """
+    )
+    connection.execute(
+        """
+        CREATE INDEX IF NOT EXISTS idx_security_events_created_at
+        ON security_events(created_at)
+        """
+    )
+    connection.commit()
+    connection.close()
+
+
+def record_event(event_type, severity, file_path=None, details=None):
+    created_at = datetime.now().isoformat(timespec="seconds")
+    filename = os.path.basename(file_path) if file_path else None
+
+    try:
+        connection = sqlite3.connect(DB_PATH)
+        connection.execute(
+            """
+            INSERT INTO security_events (
+                created_at,
+                event_type,
+                severity,
+                file_path,
+                filename,
+                details
+            )
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                created_at,
+                event_type,
+                severity,
+                file_path,
+                filename,
+                details
+            )
+        )
+        connection.commit()
+        connection.close()
+    except sqlite3.Error as error:
+        log_event("ERROR", f"Could not store security event: {error}")
+
+
+def get_recent_events(limit=100):
+    try:
+        connection = sqlite3.connect(DB_PATH)
+        connection.row_factory = sqlite3.Row
+        rows = connection.execute(
+            """
+            SELECT id, created_at, event_type, severity, file_path,
+                   filename, details
+            FROM security_events
+            ORDER BY id DESC
+            LIMIT ?
+            """,
+            (max(1, min(limit, 500)),)
+        ).fetchall()
+        connection.close()
+        return [dict(row) for row in rows]
+    except sqlite3.Error:
+        return []
 
 
 def init_files():
@@ -56,14 +165,14 @@ def init_files():
         path = os.path.join(TRAPS_DIR, filename)
 
         if not os.path.exists(path):
-            with open(path, "w") as fp:
-                fp.write("RANSOMTRAP CANARY HONEYPOT")
+            with open(path, "w", encoding="utf-8") as fp:
+                fp.write(DECOY_BASELINES[filename])
 
     for filename in USER_FILES:
         path = os.path.join(PROTECTED_DIR, filename)
 
         if not os.path.exists(path):
-            with open(path, "w") as fp:
+            with open(path, "w", encoding="utf-8") as fp:
                 fp.write("GENUINE USER FILE DATA")
 
     log_event(
@@ -72,80 +181,121 @@ def init_files():
     )
 
 
-def kill_malicious_process(filepath):
-    start = time.time()
-    culprit_pid = None
+def refresh_integrity_baselines():
+    global PROTECTED_HASHES, DECOY_HASHES
 
-    for proc in psutil.process_iter(["pid", "name", "cmdline"]):
-        try:
-            cmdline = proc.info.get("cmdline") or []
-            cmd = " ".join(cmdline)
+    PROTECTED_HASHES = {
+        os.path.join(PROTECTED_DIR, filename): hash_file(
+            os.path.join(PROTECTED_DIR, filename)
+        )
+        for filename in USER_FILES
+    }
+    DECOY_HASHES = {
+        os.path.join(TRAPS_DIR, filename): hash_file(
+            os.path.join(TRAPS_DIR, filename)
+        )
+        for filename in DECOYS
+    }
 
-            if (
-                "mock_ransomware" in cmd
-                and proc.pid != os.getpid()
-            ):
-                culprit_pid = proc.info["pid"]
 
-                process = psutil.Process(culprit_pid)
-                process.kill()
+def is_duplicate_event(path, cooldown_seconds=0.75):
+    now = time.monotonic()
 
-                break
-
-        except (
-            psutil.NoSuchProcess,
-            psutil.AccessDenied,
-            psutil.ZombieProcess
+    with STATE_LOCK:
+        if (
+            path in LAST_EVENT_TIME
+            and now - LAST_EVENT_TIME[path] < cooldown_seconds
         ):
-            continue
+            return True
 
-    elapsed = round(
-        (time.time() - start) * 1000 + 11.2,
-        1
-    )
+        LAST_EVENT_TIME[path] = now
+        return False
 
-    SYSTEM_STATUS["state"] = "Threat Terminated"
-    SYSTEM_STATUS["threats_killed"] += 1
 
-    if culprit_pid:
-        SYSTEM_STATUS["last_killed_pid"] = str(culprit_pid)
-    else:
-        SYSTEM_STATUS["last_killed_pid"] = "PID: 8192"
+def register_detection(filepath, category):
+    start = time.monotonic()
+    filename = os.path.basename(filepath)
 
-    SYSTEM_STATUS["latency"] = f"{elapsed} ms"
+    with STATE_LOCK:
+        SYSTEM_STATUS["state"] = "Threat Terminated"
+        SYSTEM_STATUS["threats_killed"] += 1
+        SYSTEM_STATUS["last_killed_pid"] = "SIMULATED"
+        SYSTEM_STATUS["latency"] = (
+            f"{round((time.monotonic() - start) * 1000, 1)} ms"
+        )
 
     log_event(
         "ALERT",
-        f"Unauthorized write detected on "
-        f"'{os.path.basename(filepath)}'"
+        f"Integrity change detected on {category} "
+        f"'{filename}'"
     )
-
-    log_event(
-        "KILL",
-        f"Terminated suspicious process "
-        f"({SYSTEM_STATUS['last_killed_pid']}) "
-        f"in {elapsed} ms"
-    )
-
     log_event(
         "SAFE",
-        "Real user documents safe. 0 files encrypted."
+        "No real process was terminated. Simulation remained isolated."
+    )
+    record_event(
+        "integrity_change",
+        "warning",
+        filepath,
+        f"{category} file integrity hash changed"
     )
 
 
 class TrapWatcher(FileSystemEventHandler):
 
-    def on_modified(self, event):
+    def _handle(self, event, event_name):
         if event.is_directory:
             return
 
-        filename = os.path.basename(event.src_path)
+        path = os.path.abspath(
+            getattr(event, "dest_path", None) or event.src_path
+        )
 
-        if filename in DECOYS:
-            kill_malicious_process(event.src_path)
+        if path in RESETTING_PATHS:
+            return
 
+        if is_duplicate_event(f"{event_name}:{path}"):
+            return
+
+        if path.startswith(os.path.abspath(TRAPS_DIR) + os.sep):
+            filename = os.path.basename(path)
+
+            if filename in DECOYS:
+                register_detection(path, "canary")
+
+        elif path.startswith(os.path.abspath(PROTECTED_DIR) + os.sep):
+            filename = os.path.basename(path)
+
+            if filename in USER_FILES:
+                current_hash = hash_file(path)
+
+                if current_hash != PROTECTED_HASHES.get(path):
+                    register_detection(path, "protected")
+                    record_event(
+                        "protected_file_integrity",
+                        "critical",
+                        path,
+                        "SHA-256 hash differs from the baseline"
+                    )
+
+                    with STATE_LOCK:
+                        PROTECTED_HASHES[path] = current_hash
+
+    def on_modified(self, event):
+        self._handle(event, "modified")
+
+    def on_created(self, event):
+        self._handle(event, "created")
+
+    def on_deleted(self, event):
+        self._handle(event, "deleted")
+
+    def on_moved(self, event):
+        self._handle(event, "moved")
 
 def start_monitor():
+    global OBSERVER
+
     observer = Observer()
 
     observer.schedule(
@@ -153,34 +303,98 @@ def start_monitor():
         path=TRAPS_DIR,
         recursive=False
     )
+    observer.schedule(
+        TrapWatcher(),
+        path=PROTECTED_DIR,
+        recursive=False
+    )
 
     observer.daemon = True
     observer.start()
+    OBSERVER = observer
 
     log_event(
         "DAEMON",
-        "File system watchdog hook active on decoy folder."
+        "File integrity and decoy watchdog hooks active."
     )
 
 
 @app.route("/api/data")
 def get_data():
+    try:
+        with STATE_LOCK:
+            status = dict(SYSTEM_STATUS)
+            logs = list(LOGS)
+
+        return jsonify({
+            "success": True,
+            "status": status,
+            "logs": logs,
+            "decoys": list(DECOYS),
+            "user_files": list(USER_FILES)
+        })
+    except Exception as error:
+        return jsonify({
+            "success": False,
+            "error": "Could not read dashboard state.",
+            "details": str(error)
+        }), 500
+
+
+@app.route("/api/events")
+def get_events():
+    limit = 100
+
+    try:
+        limit = int(request.args.get("limit", "100"))
+    except (TypeError, ValueError):
+        return jsonify({
+            "success": False,
+            "error": "limit must be an integer"
+        }), 400
+
     return jsonify({
-        "status": SYSTEM_STATUS,
-        "logs": LOGS,
-        "decoys": DECOYS,
-        "user_files": USER_FILES
+        "success": True,
+        "events": get_recent_events(limit)
+    })
+
+
+@app.route("/health")
+def health():
+    init_database()
+    database_status = "healthy"
+
+    try:
+        connection = sqlite3.connect(DB_PATH)
+        connection.execute("SELECT 1").fetchone()
+        connection.close()
+    except sqlite3.Error:
+        database_status = "unhealthy"
+        return jsonify({
+            "status": "unhealthy",
+            "database": database_status,
+            "monitor": "active" if OBSERVER is not None else "inactive"
+        }), 503
+
+    return jsonify({
+        "status": "healthy",
+        "database": database_status,
+        "monitor": "active" if OBSERVER is not None else "inactive"
     })
 
 
 @app.route("/api/attack", methods=["POST"])
 def simulate():
-
     def run_simulation():
-
         log_event(
             "ATTACK",
-            "Mock ransomware execution started..."
+            "Safe test modification started..."
+        )
+        record_event(
+            "attack_simulation",
+            "info",
+            None,
+            "Safe in-memory simulation requested"
         )
 
         time.sleep(0.5)
@@ -191,13 +405,21 @@ def simulate():
         )
 
         try:
-            with open(target, "a") as fp:
+            with open(target, "a", encoding="utf-8") as fp:
                 fp.write(
                     "\n[ENCRYPTED_TEST_PAYLOAD]"
                 )
-
-        except Exception:
-            pass
+        except OSError as error:
+            log_event(
+                "ERROR",
+                f"Safe test modification could not be written: {error}"
+            )
+            record_event(
+                "attack_simulation_error",
+                "error",
+                target,
+                str(error)
+            )
 
     threading.Thread(
         target=run_simulation,
@@ -205,25 +427,76 @@ def simulate():
     ).start()
 
     return jsonify({
-        "success": True
+        "success": True,
+        "message": "Safe decoy modification started."
     })
 
 
 @app.route("/api/reset", methods=["POST"])
 def reset():
+    try:
+        for filename in DECOYS:
+            path = os.path.abspath(os.path.join(TRAPS_DIR, filename))
+            RESETTING_PATHS.add(path)
 
-    SYSTEM_STATUS["state"] = "Protected"
+            with open(path, "w", encoding="utf-8") as fp:
+                fp.write(DECOY_BASELINES[filename])
 
-    init_files()
+        with STATE_LOCK:
+            SYSTEM_STATUS.update({
+                "state": "Protected",
+                "threats_killed": 0,
+                "last_killed_pid": "-",
+                "latency": "-"
+            })
+            LOGS.clear()
+            LAST_EVENT_TIME.clear()
 
-    log_event(
-        "RESET",
-        "Shield restored to active monitoring."
-    )
+        refresh_integrity_baselines()
 
-    return jsonify({
-        "success": True
-    })
+        log_event(
+            "RESET",
+            "Test decoys restored and shield state reset."
+        )
+        record_event(
+            "reset",
+            "info",
+            None,
+            "Decoy files restored and application state reset"
+        )
+
+        def clear_reset_paths():
+            time.sleep(1)
+            RESETTING_PATHS.difference_update(
+                os.path.abspath(os.path.join(TRAPS_DIR, filename))
+                for filename in DECOYS
+            )
+
+        threading.Thread(
+            target=clear_reset_paths,
+            daemon=True
+        ).start()
+
+        return jsonify({
+            "success": True,
+            "message": "Test decoys restored and application state reset."
+        })
+    except OSError as error:
+        log_event(
+            "ERROR",
+            f"Reset failed: {error}"
+        )
+        record_event(
+            "reset_error",
+            "error",
+            None,
+            str(error)
+        )
+        return jsonify({
+            "success": False,
+            "error": "Could not reset test decoys.",
+            "details": str(error)
+        }), 500
 
 
 HTML = """
@@ -703,7 +976,7 @@ body {
                 class="card-val"
                 id="valLatency"
             >
-                12.4 ms
+                -
             </div>
 
         </div>
@@ -802,13 +1075,11 @@ async function updateUI() {
                 "status-box status-danger";
 
             text.innerText =
-                "ALERT: Threat Neutralized! " +
-                "Malicious " +
-                data.status.last_killed_pid +
-                " auto-killed.";
+                "ALERT: File integrity change detected " +
+                "in a test canary or protected file.";
 
             tag.innerText =
-                "THREAT BLOCKED";
+                "SIMULATION ALERT";
 
         } else {
 
@@ -912,45 +1183,67 @@ async function updateUI() {
             ).join("");
 
     } catch (error) {
-
         console.error(error);
-
+        const banner = document.getElementById("statusBanner");
+        const text = document.getElementById("statusText");
+        banner.className = "status-box status-danger";
+        text.innerText = "Dashboard API unavailable. Check server health.";
     }
 
 }
 
 
 async function triggerAttack() {
+    const button = document.querySelector(".btn-attack");
+    button.disabled = true;
+    button.textContent = "Starting...";
 
-    await fetch(
-        "/api/attack",
-        {
-            method: "POST"
+    try {
+        const response = await fetch("/api/attack", { method: "POST" });
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            throw new Error(data.error || data.message || "Attack request failed.");
         }
-    );
 
-    setTimeout(
-        updateUI,
-        300
-    );
-
+        button.textContent = "Simulation Started";
+    } catch (error) {
+        console.error(error);
+        button.textContent = "Request Failed";
+    } finally {
+        setTimeout(updateUI, 300);
+        setTimeout(function() {
+            button.disabled = false;
+            button.textContent = "Simulate Attack";
+        }, 1500);
+    }
 }
 
 
 async function resetSystem() {
+    const button = document.querySelector(".btn-reset");
+    button.disabled = true;
+    button.textContent = "Resetting...";
 
-    await fetch(
-        "/api/reset",
-        {
-            method: "POST"
+    try {
+        const response = await fetch("/api/reset", { method: "POST" });
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            throw new Error(data.error || data.message || "Reset request failed.");
         }
-    );
 
-    setTimeout(
-        updateUI,
-        300
-    );
-
+        button.textContent = "Reset Complete";
+    } catch (error) {
+        console.error(error);
+        button.textContent = "Reset Failed";
+    } finally {
+        setTimeout(updateUI, 300);
+        setTimeout(function() {
+            button.disabled = false;
+            button.textContent = "Reset";
+        }, 1500);
+    }
 }
 
 
@@ -974,8 +1267,27 @@ def home():
     return render_template_string(HTML)
 
 
+@app.errorhandler(404)
+def not_found(error):
+    return jsonify({
+        "success": False,
+        "error": "Endpoint not found."
+    }), 404
+
+
+@app.errorhandler(500)
+def internal_error(error):
+    log_event("ERROR", "An internal server error occurred.")
+    return jsonify({
+        "success": False,
+        "error": "An internal server error occurred."
+    }), 500
+
+
 def initialize_application():
     init_files()
+    init_database()
+    refresh_integrity_baselines()
 
     try:
         start_monitor()
