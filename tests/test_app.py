@@ -440,3 +440,15 @@ def test_csv_export_filters_filename_case_insensitively(isolated_app):
     assert "Report.PDF" in data
     assert "notes.txt" not in data
 
+
+
+
+def test_events_api_supports_offset(isolated_app):
+    ransomtrap.record_event("one", "low", "one.txt", "One")
+    ransomtrap.record_event("two", "high", "two.txt", "Two")
+    first = isolated_app.get("/api/events?limit=1&offset=0").get_json()["events"]
+    second = isolated_app.get("/api/events?limit=1&offset=1").get_json()["events"]
+    assert len(first) == 1
+    assert len(second) == 1
+    assert first[0]["id"] != second[0]["id"]
+
