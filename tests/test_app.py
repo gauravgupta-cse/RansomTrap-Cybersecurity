@@ -504,3 +504,15 @@ def test_event_statistics_groups_events_by_severity(isolated_app):
     assert data["by_severity"]["high"] == 2
     assert data["by_severity"]["low"] == 1
 
+
+
+
+def test_event_statistics_groups_events_by_type(isolated_app):
+    ransomtrap.record_event("change", "high", "a.txt", "First")
+    ransomtrap.record_event("change", "low", "b.txt", "Second")
+    ransomtrap.record_event("delete", "high", "c.txt", "Third")
+    response = isolated_app.get("/api/events/stats")
+    data = response.get_json()
+    assert data["by_event_type"]["change"] == 2
+    assert data["by_event_type"]["delete"] == 1
+
