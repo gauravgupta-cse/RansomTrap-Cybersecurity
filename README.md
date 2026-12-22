@@ -169,3 +169,29 @@ To capture dashboard screenshots for documentation:
 6. Save approved screenshots in a `docs/screenshots/` directory.
 
 Do not include screenshots containing personal documents or private file contents.
+
+
+### Security Event Summary
+
+`GET /api/events/summary`
+
+Returns an overview of recorded security events.
+
+Example response:
+
+```json
+{
+  "success": true,
+  "total_events": 12,
+  "latest_event": {
+    "created_at": "2026-12-22 10:30:00",
+    "event_type": "modified",
+    "severity": "high",
+    "filename": "sample.txt"
+  },
+  "daily_activity": [
+    {"date": "2026-12-22", "count": 12}
+  ]
+}
+The `latest_event` field is `null` when no events exist.
+The `daily_activity` field contains daily counts for the recent seven-day window.
