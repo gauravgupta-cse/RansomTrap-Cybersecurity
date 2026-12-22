@@ -416,3 +416,9 @@ def test_data_endpoint_returns_success(browser_page):
     page, base_url = browser_page
     response = page.request.get(f"{base_url}/api/data")
     assert response.status == 200
+
+
+def test_health_endpoint_returns_success(browser_page):
+    page, base_url = browser_page
+    response = page.request.get(f"{base_url}/health")
+    assert response.status == 200
