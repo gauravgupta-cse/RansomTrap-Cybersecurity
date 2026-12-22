@@ -1227,7 +1227,13 @@ body {
 
 
 <section class="analytics-panel" id="security-analytics">
-    <h2>Security Analytics</h2>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:15px">
+        <h2>Security Analytics</h2>
+        <div>
+            <span id="analytics-updated" aria-live="polite">Not refreshed yet</span>
+            <button type="button" id="analytics-refresh" class="btn btn-reset">Refresh</button>
+        </div>
+    </div>
     <div class="analytics-grid">
         <div class="analytics-card">
             <h3>Total Security Events</h3>
@@ -1537,10 +1543,24 @@ async function loadSecurityAnalytics() {
         }
 
         errorBox.textContent = "";
+        document.getElementById("analytics-updated").textContent =
+            "Updated: " + new Date().toLocaleTimeString();
     } catch (error) {
         errorBox.textContent = "Analytics temporarily unavailable. Please retry.";
     }
 }
+
+
+document.getElementById("analytics-refresh").addEventListener("click", async function () {
+    this.disabled = true;
+    this.textContent = "Refreshing...";
+    try {
+        await loadSecurityAnalytics();
+    } finally {
+        this.disabled = false;
+        this.textContent = "Refresh";
+    }
+});
 
 </script>
 
