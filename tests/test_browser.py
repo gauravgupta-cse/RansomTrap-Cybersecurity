@@ -335,3 +335,24 @@ def test_browser_refresh_button_returns_to_idle_state(browser_page):
         }""",
         timeout=10000
     )
+
+
+def test_browser_analytics_api_failure_shows_error(browser_page):
+    page, base_url = browser_page
+    page.route(
+        "**/api/events/summary**",
+        lambda route: route.fulfill(
+            status=500,
+            content_type="application/json",
+            body='{"success":false,"error":"Test failure"}'
+        )
+    )
+    page.goto(base_url)
+    page.wait_for_function(
+        """() => {
+            const error = document.querySelector('#analytics-error');
+            return error && error.textContent.trim().length > 0
+                && getComputedStyle(error).display !== 'none';
+        }""",
+        timeout=10000
+    )
