@@ -386,3 +386,10 @@ def test_events_api_severity_filter_is_case_insensitive(isolated_app):
     assert response.status_code == 200
     assert all(e["severity"].lower() == "high" for e in response.get_json()["events"])
 
+
+
+
+def test_events_api_rejects_zero_limit(isolated_app):
+    response = isolated_app.get("/api/events?limit=0")
+    assert response.status_code == 400
+
