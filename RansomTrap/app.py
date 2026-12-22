@@ -384,6 +384,42 @@ def get_events():
     return jsonify({"success": True, "events": events})
 
 
+
+@app.route("/api/events/stats")
+def event_statistics():
+    try:
+        with sqlite3.connect(DB_PATH) as conn:
+            total = conn.execute(
+                "SELECT COUNT(*) FROM security_events"
+            ).fetchone()[0]
+
+            severity_rows = conn.execute(
+                "SELECT severity, COUNT(*) FROM security_events "
+                "GROUP BY severity ORDER BY severity"
+            ).fetchall()
+
+            type_rows = conn.execute(
+                "SELECT event_type, COUNT(*) FROM security_events "
+                "GROUP BY event_type ORDER BY event_type"
+            ).fetchall()
+
+        return jsonify({
+            "success": True,
+            "total_events": total,
+            "by_severity": {
+                str(key): count for key, count in severity_rows
+            },
+            "by_event_type": {
+                str(key): count for key, count in type_rows
+            }
+        })
+    except sqlite3.Error:
+        return jsonify({
+            "success": False,
+            "error": "Unable to retrieve event statistics"
+        }), 500
+
+
 @app.route("/health")
 def health():
     database_status = "healthy"
