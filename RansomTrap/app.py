@@ -457,6 +457,13 @@ def event_summary():
                 "SELECT severity, COUNT(*) FROM security_events "
                 "GROUP BY severity"
             ).fetchall()
+            event_type_rows = conn.execute(
+                "SELECT event_type, COUNT(*) FROM security_events "
+                "GROUP BY event_type"
+            ).fetchall()
+            event_type_breakdown = {
+                event_type: count for event_type, count in event_type_rows
+            }
             severity_counts = {
                 severity: count for severity, count in severity_rows
             }
@@ -476,6 +483,7 @@ def event_summary():
             "success": True,
             "total_events": total,
             "severity_breakdown": severity_counts,
+            "event_type_breakdown": event_type_breakdown,
             "latest_event": (
                 {
                     "created_at": latest[0],
