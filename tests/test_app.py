@@ -492,3 +492,15 @@ def test_event_statistics_returns_total_count(isolated_app):
     assert response.status_code == 200
     assert response.get_json()["total_events"] == 2
 
+
+
+
+def test_event_statistics_groups_events_by_severity(isolated_app):
+    ransomtrap.record_event("change", "high", "a.txt", "First")
+    ransomtrap.record_event("delete", "high", "b.txt", "Second")
+    ransomtrap.record_event("change", "low", "c.txt", "Third")
+    response = isolated_app.get("/api/events/stats")
+    data = response.get_json()
+    assert data["by_severity"]["high"] == 2
+    assert data["by_severity"]["low"] == 1
+
