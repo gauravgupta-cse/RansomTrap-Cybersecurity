@@ -616,3 +616,11 @@ def test_event_summary_returns_latest_event(isolated_app):
     assert latest["filename"] == "latest.txt"
     assert latest["severity"] == "high"
 
+
+
+
+def test_event_summary_returns_empty_latest_event(isolated_app):
+    response = isolated_app.get("/api/events/summary")
+    assert response.status_code == 200
+    assert response.get_json()["latest_event"] is None
+
