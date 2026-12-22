@@ -661,3 +661,12 @@ def test_event_summary_empty_daily_activity(isolated_app):
 
     assert response.status_code == 200
     assert data["daily_activity"] == []
+
+def test_event_summary_handles_database_error(isolated_app, tmp_path, monkeypatch):
+    invalid_db = tmp_path / "missing_directory" / "events.db"
+    monkeypatch.setattr(ransomtrap, "DB_PATH", str(invalid_db))
+
+    response = isolated_app.get("/api/events/summary")
+
+    assert response.status_code == 500
+    assert response.get_json()["success"] is False
