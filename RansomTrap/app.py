@@ -1264,6 +1264,17 @@ body {
 
 
 <section class="analytics-panel" id="security-analytics">
+    <div class="analytics-filters" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px">
+        <label>Start Date
+            <input type="date" id="analytics-start-date">
+        </label>
+        <label>End Date
+            <input type="date" id="analytics-end-date">
+        </label>
+        <button type="button" class="btn btn-reset" id="analytics-apply-filter">Apply Filter</button>
+        <button type="button" class="btn btn-reset" id="analytics-clear-filter">Clear Filter</button>
+    </div>
+
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:15px">
         <h2>Security Analytics</h2>
         <div>
@@ -1532,7 +1543,17 @@ async function loadSecurityAnalytics() {
     const errorBox = document.getElementById("analytics-error");
 
     try {
-        const response = await fetch("/api/events/summary");
+        
+        const query = new URLSearchParams();
+        const startDate = document.getElementById("analytics-start-date").value;
+        const endDate = document.getElementById("analytics-end-date").value;
+
+        if (startDate) query.set("start_date", startDate);
+        if (endDate) query.set("end_date", endDate);
+
+        const response = await fetch(
+            "/api/events/summary" + (query.toString() ? "?" + query.toString() : "")
+        );
         if (!response.ok) {
             throw new Error("Analytics request failed.");
         }
@@ -1587,6 +1608,26 @@ async function loadSecurityAnalytics() {
     }
 }
 
+
+
+document.getElementById("analytics-apply-filter").addEventListener("click", function () {
+    const start = document.getElementById("analytics-start-date").value;
+    const end = document.getElementById("analytics-end-date").value;
+
+    if (start && end && start > end) {
+        document.getElementById("analytics-error").textContent =
+            "Start date cannot be after end date.";
+        return;
+    }
+
+    loadSecurityAnalytics();
+});
+
+document.getElementById("analytics-clear-filter").addEventListener("click", function () {
+    document.getElementById("analytics-start-date").value = "";
+    document.getElementById("analytics-end-date").value = "";
+    loadSecurityAnalytics();
+});
 
 document.getElementById("analytics-refresh").addEventListener("click", async function () {
     this.disabled = true;
