@@ -410,3 +410,14 @@ def test_csv_export_has_download_headers(isolated_app):
     assert response.headers.get("X-Content-Type-Options") == "nosniff"
     assert response.headers.get("Cache-Control") == "no-store"
 
+
+
+
+def test_csv_export_filters_by_severity(isolated_app):
+    ransomtrap.record_event("change", "high", "alpha.pdf", "High")
+    ransomtrap.record_event("change", "low", "beta.txt", "Low")
+    response = isolated_app.get("/api/events/export?severity=high")
+    assert response.status_code == 200
+    assert "alpha.pdf" in response.get_data(as_text=True)
+    assert "beta.txt" not in response.get_data(as_text=True)
+
