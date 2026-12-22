@@ -92,3 +92,48 @@ def test_browser_date_filter_controls_are_available(browser_page):
     assert page.locator("#analytics-end-date").count() == 1
     assert page.locator("#analytics-apply-filter").count() == 1
     assert page.locator("#analytics-clear-filter").count() == 1
+
+def test_browser_date_filter_sends_selected_dates(browser_page):
+    page, base_url = browser_page
+    page.goto(base_url)
+
+    with page.expect_request(
+        lambda request: (
+            "/api/events/summary" in request.url
+            and "start_date=2026-12-01" in request.url
+            and "end_date=2026-12-22" in request.url
+        )
+    ):
+        page.locator("#analytics-start-date").fill("2026-12-01")
+        page.locator("#analytics-end-date").fill("2026-12-22")
+        page.locator("#analytics-apply-filter").click()
+
+
+def test_browser_clear_filter_resets_dates(browser_page):
+    page, base_url = browser_page
+    page.goto(base_url)
+
+    page.locator("#analytics-start-date").fill("2026-12-01")
+    page.locator("#analytics-end-date").fill("2026-12-22")
+
+    with page.expect_request(
+        lambda request: (
+            "/api/events/summary" in request.url
+            and "start_date=" not in request.url
+            and "end_date=" not in request.url
+        )
+    ):
+        page.locator("#analytics-clear-filter").click()
+
+    assert page.locator("#analytics-start-date").input_value() == ""
+    assert page.locator("#analytics-end-date").input_value() == ""
+
+
+def test_browser_refresh_triggers_analytics_request(browser_page):
+    page, base_url = browser_page
+    page.goto(base_url)
+
+    with page.expect_request(
+        lambda request: "/api/events/summary" in request.url
+    ):
+        page.locator("#analytics-refresh").click()
