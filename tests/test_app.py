@@ -299,3 +299,11 @@ def test_csv_export_neutralizes_formula_injection(isolated_app):
 
     assert response.status_code == 200
     assert b"'=HYPERLINK" in response.data
+
+
+def test_csv_export_has_secure_download_headers(isolated_app):
+    response = isolated_app.get("/api/events/export")
+
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.headers["X-Content-Type-Options"] == "nosniff"

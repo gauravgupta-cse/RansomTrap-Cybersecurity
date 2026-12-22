@@ -1297,7 +1297,11 @@ def export_events():
     return Response(
         output.getvalue(),
         mimetype="text/csv",
-        headers={"Content-Disposition": "attachment; filename=security_events.csv"}
+        headers={
+            "Content-Disposition": "attachment; filename=security_events.csv",
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff"
+        }
     )
 
 
