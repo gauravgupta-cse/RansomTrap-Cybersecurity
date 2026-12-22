@@ -400,3 +400,13 @@ def test_events_api_rejects_limit_above_maximum(isolated_app):
     response = isolated_app.get("/api/events?limit=501")
     assert response.status_code == 400
 
+
+
+
+def test_csv_export_has_download_headers(isolated_app):
+    response = isolated_app.get("/api/events/export")
+    assert response.status_code == 200
+    assert "attachment" in response.headers.get("Content-Disposition", "")
+    assert response.headers.get("X-Content-Type-Options") == "nosniff"
+    assert response.headers.get("Cache-Control") == "no-store"
+
