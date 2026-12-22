@@ -523,3 +523,12 @@ def test_event_statistics_rejects_invalid_date(isolated_app):
     response = isolated_app.get("/api/events/stats?start_date=invalid")
     assert response.status_code == 400
 
+
+
+
+def test_event_statistics_rejects_reversed_date_range(isolated_app):
+    response = isolated_app.get(
+        "/api/events/stats?start_date=2026-12-22&end_date=2026-12-01"
+    )
+    assert response.status_code == 400
+
