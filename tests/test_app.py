@@ -459,3 +459,10 @@ def test_events_api_rejects_negative_offset(isolated_app):
     response = isolated_app.get("/api/events?offset=-1")
     assert response.status_code == 400
 
+
+
+
+def test_events_api_rejects_non_numeric_offset(isolated_app):
+    response = isolated_app.get("/api/events?offset=abc")
+    assert response.status_code == 400
+
