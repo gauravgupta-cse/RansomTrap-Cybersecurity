@@ -144,3 +144,10 @@ def test_browser_severity_breakdown(browser_page):
     assert response.status == 200
     breakdown = response.json()["severity_breakdown"]
     assert set(breakdown) == {"low", "info", "medium", "high", "critical"}
+
+def test_browser_invalid_analytics_date(browser_page):
+    page, base_url = browser_page
+    response = page.request.get(
+        f"{base_url}/api/events/summary?start_date=invalid-date"
+    )
+    assert response.status == 400
