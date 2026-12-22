@@ -387,20 +387,44 @@ def get_events():
 
 @app.route("/api/events/stats")
 def event_statistics():
+    start_date = request.args.get("start_date", "").strip()
+    end_date = request.args.get("end_date", "").strip()
+
+    for date_value in (start_date, end_date):
+        if date_value:
+            try:
+                datetime.strptime(date_value, "%Y-%m-%d")
+            except ValueError:
+                return jsonify({"success": False, "error": "Invalid date format"}), 400
+
+    if start_date and end_date and start_date > end_date:
+        return jsonify({"success": False, "error": "Invalid date range"}), 400
+
     try:
+        conditions = []
+        parameters = []
+
+        if start_date:
+            conditions.append("date(created_at) >= date(?)")
+            parameters.append(start_date)
+        if end_date:
+            conditions.append("date(created_at) <= date(?)")
+            parameters.append(end_date)
+
+        where_clause = (" WHERE " + " AND ".join(conditions)) if conditions else ""
+
         with sqlite3.connect(DB_PATH) as conn:
             total = conn.execute(
-                "SELECT COUNT(*) FROM security_events"
+                "SELECT COUNT(*) FROM security_events" + where_clause,
+                parameters
             ).fetchone()[0]
 
             severity_rows = conn.execute(
-                "SELECT severity, COUNT(*) FROM security_events "
-                "GROUP BY severity ORDER BY severity"
+                "SELECT severity, COUNT(*) FROM security_events" + where_clause + " GROUP BY severity ORDER BY severity", parameters
             ).fetchall()
 
             type_rows = conn.execute(
-                "SELECT event_type, COUNT(*) FROM security_events "
-                "GROUP BY event_type ORDER BY event_type"
+                "SELECT event_type, COUNT(*) FROM security_events" + where_clause + " GROUP BY event_type ORDER BY event_type", parameters
             ).fetchall()
 
         return jsonify({
