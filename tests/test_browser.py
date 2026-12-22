@@ -184,3 +184,11 @@ def test_browser_analytics_loading_indicator_finishes(browser_page):
     page.wait_for_function(
         "() => document.querySelector('#analytics-loading').hidden === true"
     )
+
+def test_browser_analytics_last_updated_timestamp(browser_page):
+    page, base_url = browser_page
+    page.goto(base_url)
+    page.wait_for_function(
+        "() => document.querySelector('#analytics-updated').textContent.startsWith('Updated:')"
+    )
+    assert page.locator("#analytics-updated").inner_text().startswith("Updated:")
