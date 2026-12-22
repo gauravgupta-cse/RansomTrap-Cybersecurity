@@ -307,3 +307,12 @@ def test_csv_export_has_secure_download_headers(isolated_app):
     assert response.status_code == 200
     assert response.headers["Cache-Control"] == "no-store"
     assert response.headers["X-Content-Type-Options"] == "nosniff"
+
+
+def test_csv_export_handles_empty_event_database(isolated_app):
+    response = isolated_app.get("/api/events/export")
+
+    assert response.status_code == 200
+    rows = response.get_data(as_text=True).splitlines()
+    assert len(rows) == 1
+    assert rows[0].startswith("ID,Created At,Event Type")
