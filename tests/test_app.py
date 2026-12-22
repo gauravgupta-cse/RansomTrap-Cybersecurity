@@ -421,3 +421,10 @@ def test_csv_export_filters_by_severity(isolated_app):
     assert "alpha.pdf" in response.get_data(as_text=True)
     assert "beta.txt" not in response.get_data(as_text=True)
 
+
+
+
+def test_csv_export_rejects_invalid_severity(isolated_app):
+    response = isolated_app.get("/api/events/export?severity=invalid")
+    assert response.status_code == 400
+
