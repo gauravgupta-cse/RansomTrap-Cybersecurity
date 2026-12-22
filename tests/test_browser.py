@@ -295,3 +295,27 @@ def test_browser_updated_timestamp_appears(browser_page):
         ?.textContent.trim().startsWith('Updated:')""",
         timeout=10000
     )
+
+
+def test_browser_invalid_date_range_shows_ui_error(browser_page):
+    page, base_url = browser_page
+    requests = []
+    page.on(
+        "request",
+        lambda request: requests.append(request.url)
+        if "/api/events/summary" in request.url else None
+    )
+    page.goto(base_url)
+    page.locator("#analytics-loading").wait_for(
+        state="hidden", timeout=10000
+    )
+    requests.clear()
+    page.locator("#analytics-start-date").fill("2026-12-22")
+    page.locator("#analytics-end-date").fill("2026-12-01")
+    page.locator("#analytics-apply-filter").click()
+    page.wait_for_function(
+        """() => document.querySelector('#analytics-error')
+        ?.textContent.includes('Start date cannot be after end date.')""",
+        timeout=5000
+    )
+    assert not requests
