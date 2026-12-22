@@ -444,6 +444,48 @@ def event_statistics():
         }), 500
 
 
+
+@app.route("/api/events/summary")
+def event_summary():
+    try:
+        with sqlite3.connect(DB_PATH) as conn:
+            total = conn.execute(
+                "SELECT COUNT(*) FROM security_events"
+            ).fetchone()[0]
+
+            latest = conn.execute(
+                "SELECT created_at, event_type, severity, filename "
+                "FROM security_events ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+
+            daily = conn.execute(
+                "SELECT date(created_at), COUNT(*) FROM security_events "
+                "WHERE date(created_at) >= date('now', '-6 days') "
+                "GROUP BY date(created_at) ORDER BY date(created_at)"
+            ).fetchall()
+
+        return jsonify({
+            "success": True,
+            "total_events": total,
+            "latest_event": (
+                {
+                    "created_at": latest[0],
+                    "event_type": latest[1],
+                    "severity": latest[2],
+                    "filename": latest[3]
+                } if latest else None
+            ),
+            "daily_activity": [
+                {"date": row[0], "count": row[1]} for row in daily
+            ]
+        })
+    except sqlite3.Error:
+        return jsonify({
+            "success": False,
+            "error": "Unable to retrieve event summary"
+        }), 500
+
+
 @app.route("/health")
 def health():
     database_status = "healthy"
