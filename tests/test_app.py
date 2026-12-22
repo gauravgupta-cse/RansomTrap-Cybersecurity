@@ -473,3 +473,12 @@ def test_events_api_rejects_excessive_offset(isolated_app):
     response = isolated_app.get("/api/events?offset=100001")
     assert response.status_code == 400
 
+
+
+
+def test_events_api_returns_empty_page_beyond_available_events(isolated_app):
+    ransomtrap.record_event("change", "high", "sample.txt", "Test")
+    response = isolated_app.get("/api/events?limit=10&offset=100")
+    assert response.status_code == 200
+    assert response.get_json()["events"] == []
+
