@@ -606,3 +606,13 @@ def test_event_summary_returns_total(isolated_app):
     assert response.status_code == 200
     assert response.get_json()["total_events"] == 1
 
+
+
+
+def test_event_summary_returns_latest_event(isolated_app):
+    ransomtrap.record_event("change", "high", "latest.txt", "Test")
+    response = isolated_app.get("/api/events/summary")
+    latest = response.get_json()["latest_event"]
+    assert latest["filename"] == "latest.txt"
+    assert latest["severity"] == "high"
+
