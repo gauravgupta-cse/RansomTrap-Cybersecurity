@@ -709,3 +709,46 @@ def test_event_summary_includes_zero_count_severities(isolated_app):
     assert breakdown["info"] == 0
     assert breakdown["medium"] == 0
     assert breakdown["critical"] == 0
+
+
+def test_event_summary_accepts_valid_date_range(isolated_app):
+    ransomtrap.record_event("change", "high", "range.txt", "Test")
+    response = isolated_app.get(
+        "/api/events/summary?start_date=2000-01-01&end_date=2099-12-31"
+    )
+    assert response.status_code == 200
+    assert response.get_json()["total_events"] == 1
+
+
+def test_event_summary_rejects_invalid_date(isolated_app):
+    response = isolated_app.get(
+        "/api/events/summary?start_date=invalid"
+    )
+    assert response.status_code == 400
+    assert response.get_json()["success"] is False
+
+
+def test_event_summary_rejects_reversed_date_range(isolated_app):
+    response = isolated_app.get(
+        "/api/events/summary?start_date=2026-12-22&end_date=2026-12-01"
+    )
+    assert response.status_code == 400
+
+
+def test_event_summary_supports_start_date_only(isolated_app):
+    ransomtrap.record_event("change", "high", "start.txt", "Test")
+    response = isolated_app.get(
+        "/api/events/summary?start_date=2000-01-01"
+    )
+    assert response.status_code == 200
+    assert response.get_json()["total_events"] == 1
+
+
+def test_event_summary_supports_end_date_only(isolated_app):
+    ransomtrap.record_event("change", "high", "end.txt", "Test")
+    response = isolated_app.get(
+        "/api/events/summary?end_date=2099-12-31"
+    )
+    assert response.status_code == 200
+    assert response.get_json()["total_events"] == 1
+
