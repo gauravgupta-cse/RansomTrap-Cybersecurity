@@ -192,3 +192,13 @@ def test_browser_analytics_last_updated_timestamp(browser_page):
         "() => document.querySelector('#analytics-updated').textContent.startsWith('Updated:')"
     )
     assert page.locator("#analytics-updated").inner_text().startswith("Updated:")
+
+def test_browser_dashboard_rejects_reversed_dates(browser_page):
+    page, base_url = browser_page
+    page.goto(base_url)
+    page.locator("#analytics-start-date").fill("2026-12-22")
+    page.locator("#analytics-end-date").fill("2026-12-01")
+    page.locator("#analytics-apply-filter").click()
+    assert page.locator("#analytics-error").inner_text() == (
+        "Start date cannot be after end date."
+    )
