@@ -230,3 +230,13 @@ def test_browser_analytics_api_failure_message(browser_page):
     assert "Analytics temporarily unavailable" in (
         page.locator("#analytics-error").inner_text()
     )
+
+
+def test_browser_summary_has_all_severity_levels(browser_page):
+    page, base_url = browser_page
+    response = page.request.get(f"{base_url}/api/events/summary")
+    assert response.status == 200
+    data = response.json()
+    assert set(data["severity_breakdown"]) == {
+        "low", "info", "medium", "high", "critical"
+    }
