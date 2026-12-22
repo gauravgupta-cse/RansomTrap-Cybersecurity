@@ -285,3 +285,13 @@ def test_browser_loading_indicator_hides_after_load(browser_page):
     page.locator("#analytics-loading").wait_for(
         state="hidden", timeout=10000
     )
+
+
+def test_browser_updated_timestamp_appears(browser_page):
+    page, base_url = browser_page
+    page.goto(base_url)
+    page.wait_for_function(
+        """() => document.querySelector('#analytics-updated')
+        ?.textContent.trim().startsWith('Updated:')""",
+        timeout=10000
+    )
