@@ -3,6 +3,8 @@ import time
 import threading
 import sqlite3
 import hashlib
+import csv
+import io
 from datetime import datetime
 
 from flask import Flask, jsonify, render_template_string, request
@@ -1257,6 +1259,37 @@ updateUI();
 
 </html>
 """
+
+
+
+@app.route("/api/events/export")
+def export_events():
+    events = get_recent_events(500)
+    output = io.StringIO()
+    writer = csv.writer(output)
+
+    writer.writerow([
+        "ID", "Created At", "Event Type",
+        "Severity", "File Path", "Filename", "Details"
+    ])
+
+    for event in events:
+        writer.writerow([
+            event.get("id"),
+            event.get("created_at"),
+            event.get("event_type"),
+            event.get("severity"),
+            event.get("file_path"),
+            event.get("filename"),
+            event.get("details")
+        ])
+
+    from flask import Response
+    return Response(
+        output.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": "attachment; filename=security_events.csv"}
+    )
 
 
 @app.route("/")
