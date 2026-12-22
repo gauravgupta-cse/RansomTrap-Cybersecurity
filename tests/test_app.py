@@ -393,3 +393,10 @@ def test_events_api_rejects_zero_limit(isolated_app):
     response = isolated_app.get("/api/events?limit=0")
     assert response.status_code == 400
 
+
+
+
+def test_events_api_rejects_limit_above_maximum(isolated_app):
+    response = isolated_app.get("/api/events?limit=501")
+    assert response.status_code == 400
+
