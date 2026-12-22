@@ -117,7 +117,19 @@ Gunicorn is intended for Unix-like environments.
 | `POST` | `/api/attack` | Safely append test data to the first decoy |
 | `POST` | `/api/reset` | Restore clean decoys and reset dashboard state |
 | `GET` | `/api/events?limit=100` | Return recent SQLite security events |
+| `GET` | `/api/events?limit=100&offset=0` | Paginate security events |
+| `GET` | `/api/events?severity=high` | Filter events by severity |
+| `GET` | `/api/events?filename=report` | Search events by filename |
+| `GET` | `/api/events/export` | Download security events as CSV |
 | `GET` | `/health` | Check application and SQLite database health |
+
+### Event API parameters
+
+- `limit`: Number of events to return (1?500).
+- `offset`: Number of recent events to skip (0?100000).
+- `severity`: Optional severity filter.
+- `filename`: Optional case-insensitive filename search.
+- CSV export supports optional `severity` and `filename` filters.
 
 ## Reset behavior
 
