@@ -1273,15 +1273,24 @@ def export_events():
         "Severity", "File Path", "Filename", "Details"
     ])
 
+    def safe_csv_value(value):
+        if value is None:
+            return ""
+        value = str(value)
+        first = value.lstrip(" \\t\\r\\n")[:1]
+        if first in ("=", "+", "-", "@") or value.startswith(("\\t", "\\r")):
+            return "'" + value
+        return value
+
     for event in events:
         writer.writerow([
-            event.get("id"),
-            event.get("created_at"),
-            event.get("event_type"),
-            event.get("severity"),
-            event.get("file_path"),
-            event.get("filename"),
-            event.get("details")
+            safe_csv_value(event.get("id")),
+            safe_csv_value(event.get("created_at")),
+            safe_csv_value(event.get("event_type")),
+            safe_csv_value(event.get("severity")),
+            safe_csv_value(event.get("file_path")),
+            safe_csv_value(event.get("filename")),
+            safe_csv_value(event.get("details"))
         ])
 
     from flask import Response

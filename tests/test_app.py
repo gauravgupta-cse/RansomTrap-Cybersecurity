@@ -285,3 +285,17 @@ def test_security_events_csv_export(isolated_app):
     assert b"INTEGRITY_CHANGE" in response.data
     assert b"sample.txt" in response.data
     assert b"Test security event" in response.data
+
+
+def test_csv_export_neutralizes_formula_injection(isolated_app):
+    ransomtrap.record_event(
+        "security_test",
+        "high",
+        "sample.txt",
+        '=HYPERLINK("https://example.com","click")'
+    )
+
+    response = isolated_app.get("/api/events/export")
+
+    assert response.status_code == 200
+    assert b"'=HYPERLINK" in response.data
