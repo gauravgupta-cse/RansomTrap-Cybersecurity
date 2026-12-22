@@ -240,3 +240,12 @@ def test_browser_summary_has_all_severity_levels(browser_page):
     assert set(data["severity_breakdown"]) == {
         "low", "info", "medium", "high", "critical"
     }
+
+
+def test_browser_invalid_date_returns_bad_request(browser_page):
+    page, base_url = browser_page
+    response = page.request.get(
+        f"{base_url}/api/events/summary?start_date=not-a-date"
+    )
+    assert response.status == 400
+    assert response.json()["success"] is False
