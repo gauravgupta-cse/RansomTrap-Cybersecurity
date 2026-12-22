@@ -249,3 +249,13 @@ def test_browser_invalid_date_returns_bad_request(browser_page):
     )
     assert response.status == 400
     assert response.json()["success"] is False
+
+
+def test_browser_reversed_date_range_returns_bad_request(browser_page):
+    page, base_url = browser_page
+    response = page.request.get(
+        f"{base_url}/api/events/summary"
+        "?start_date=2026-12-22&end_date=2026-12-01"
+    )
+    assert response.status == 400
+    assert response.json()["success"] is False
