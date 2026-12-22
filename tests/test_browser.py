@@ -371,3 +371,11 @@ def test_summary_total_events_is_nonnegative_integer(browser_page):
     data = response.json()
     assert isinstance(data["total_events"], int)
     assert data["total_events"] >= 0
+
+
+def test_summary_severity_counts_are_nonnegative(browser_page):
+    page, base_url = browser_page
+    response = page.request.get(f"{base_url}/api/events/summary")
+    breakdown = response.json()["severity_breakdown"]
+    assert all(isinstance(value, int) and value >= 0
+               for value in breakdown.values())
