@@ -385,3 +385,9 @@ def test_summary_event_type_breakdown_is_object(browser_page):
     page, base_url = browser_page
     response = page.request.get(f"{base_url}/api/events/summary")
     assert isinstance(response.json()["event_type_breakdown"], dict)
+
+
+def test_summary_daily_activity_is_list(browser_page):
+    page, base_url = browser_page
+    response = page.request.get(f"{base_url}/api/events/summary")
+    assert isinstance(response.json()["daily_activity"], list)
