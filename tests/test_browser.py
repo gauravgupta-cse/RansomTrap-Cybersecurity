@@ -319,3 +319,19 @@ def test_browser_invalid_date_range_shows_ui_error(browser_page):
         timeout=5000
     )
     assert not requests
+
+
+def test_browser_refresh_button_returns_to_idle_state(browser_page):
+    page, base_url = browser_page
+    page.goto(base_url)
+    page.locator("#analytics-loading").wait_for(
+        state="hidden", timeout=10000
+    )
+    page.locator("#analytics-refresh").click()
+    page.wait_for_function(
+        """() => {
+            const button = document.querySelector('#analytics-refresh');
+            return button && !button.disabled;
+        }""",
+        timeout=10000
+    )
