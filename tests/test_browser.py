@@ -391,3 +391,10 @@ def test_summary_daily_activity_is_list(browser_page):
     page, base_url = browser_page
     response = page.request.get(f"{base_url}/api/events/summary")
     assert isinstance(response.json()["daily_activity"], list)
+
+
+def test_summary_latest_event_has_valid_type(browser_page):
+    page, base_url = browser_page
+    response = page.request.get(f"{base_url}/api/events/summary")
+    latest = response.json()["latest_event"]
+    assert latest is None or isinstance(latest, dict)
