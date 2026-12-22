@@ -167,3 +167,11 @@ def test_browser_analytics_start_date_only(browser_page):
     )
     assert response.status == 200
     assert response.json()["success"] is True
+
+def test_browser_analytics_end_date_only(browser_page):
+    page, base_url = browser_page
+    response = page.request.get(
+        f"{base_url}/api/events/summary?end_date=2026-12-22"
+    )
+    assert response.status == 200
+    assert response.json()["success"] is True
