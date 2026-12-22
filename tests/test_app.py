@@ -428,3 +428,15 @@ def test_csv_export_rejects_invalid_severity(isolated_app):
     response = isolated_app.get("/api/events/export?severity=invalid")
     assert response.status_code == 400
 
+
+
+
+def test_csv_export_filters_filename_case_insensitively(isolated_app):
+    ransomtrap.record_event("change", "high", "Report.PDF", "Match")
+    ransomtrap.record_event("change", "high", "notes.txt", "Other")
+    response = isolated_app.get("/api/events/export?filename=report")
+    data = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert "Report.PDF" in data
+    assert "notes.txt" not in data
+
