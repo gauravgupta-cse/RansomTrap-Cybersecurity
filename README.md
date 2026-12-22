@@ -47,6 +47,9 @@ The protected-file directory is only used for test integrity monitoring. The app
 RansomTrap-Cybersecurity/
 |-- README.md
 |-- AUDIT_REPORT.md
+|-- README.md
+|-- tests/
+|   `-- test_app.py
 `-- RansomTrap/
     |-- app.py
     |-- requirements.txt
